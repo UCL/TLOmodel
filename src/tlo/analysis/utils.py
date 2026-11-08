@@ -406,9 +406,7 @@ def find_difference_relative_to_comparison_series_dataframe(
 
 # Logger keys and modules used for district-level DALYs and deaths.
 DISTRICT_DALY_LOGGER_MODULE = "tlo.methods.healthburden"
-DISTRICT_DALY_LOGGER_KEY = (
-    "dalys_stacked"
-)
+DISTRICT_DALY_LOGGER_KEY = "dalys_by_wealth_urban_region_stacked_by_age_and_time"
 DISTRICT_DEATH_LOGGER_MODULE = "tlo.methods.demography"
 DISTRICT_DEATH_LOGGER_KEY = "death"
 
@@ -421,30 +419,20 @@ def extract_dalys_by_district(
 ) -> pd.DataFrame:
     """
     Extract total DALYs by district from the healthburden logger.
-    The returned dataframe has:
-        Index: district_of_residence
-        Columns: MultiIndex of (draw, run)
 
     Each value represents total DALYs for the selected time period,
     summed across age, cause, wealth, urban/rural and region categories.
 
-    Parameters
-    ----------
-    results_folder:
-        Folder containing the scenario output folders.
-
-    start_year:
-        First year to include. If None, include all years.
-
-    end_year:
-        Last year to include. If None, include all years.
-
-    do_scaling:
-        Whether to multiply the DALYs by the population scaling factor.
+    Parameters include:
+    results_folder: Folder containing the scenario output folders.
+    start_year: First year to include. If None, include all years.
+    end_year: Last year to include. If None, include all years.
+    do_scaling: Whether to multiply the DALYs by the population scaling factor.
     """
 
     def get_dalys_by_district(df: pd.DataFrame) -> pd.Series:
         """Return total DALYs grouped by district."""
+
         df = df.copy()
 
         # Add year if not already present.
@@ -458,17 +446,11 @@ def extract_dalys_by_district(
         if end_year is not None:
             df = df[df["year"] <= end_year]
 
-        metadata_columns = {
-            "date",
-            "year",
-            "sex",
-            "age",
-            "age_range",
-            "li_wealth",
-            "urban",
-            "region_of_residence",
-            "district_of_residence",
-        }
+        # Identify DALY columns.
+        # Metadata columns are excluded. All remaining numeric columns
+        # are assumed to represent DALY categories.
+        metadata_columns = {"date", "year", "sex", "age", "age_range", "li_wealth", "urban",
+                            "region_of_residence", "district_of_residence",}
 
         daly_columns = [
             column
@@ -505,10 +487,6 @@ def extract_deaths_by_district(
 ) -> pd.DataFrame:
     """
     Extract total deaths by district from the demography logger.
-    The returned dataframe has:
-        Index: district_of_residence
-        Columns: MultiIndex of (draw, run)
-
     Each value represents the total number of deaths in the selected
     time period, grouped by district.
     """
@@ -555,11 +533,8 @@ def calculate_percent_dalys_averted_by_district(
     Positive values indicate fewer DALYs than the baseline.
     Negative values indicate more DALYs than the baseline.
 
-    Returns
-    -------
-    dict
-        Dictionary keyed by scenario name. Each value is a DataFrame
-        containing mean, lower and upper summary statistics.
+    Returns a dictionary keyed by scenario name. Each value is a DataFrame
+    containing mean, lower and upper summary statistics.
     """
 
     pct_diff = (
@@ -575,7 +550,11 @@ def calculate_percent_dalys_averted_by_district(
 
     results = {}
 
-    scenario_names = (summarized.columns.get_level_values(0).unique())
+    scenario_names = (
+        summarized.columns
+        .get_level_values(0)
+        .unique()
+    )
 
     for scenario in scenario_names:
         results[scenario] = pd.DataFrame(
@@ -600,11 +579,8 @@ def calculate_percent_deaths_averted_by_district(
     Positive values indicate fewer deaths than the baseline.
     Negative values indicate more deaths than the baseline.
 
-    Returns
-    -------
-    dict
-        Dictionary keyed by scenario name. Each value is a DataFrame
-        containing mean, lower and upper summary statistics.
+    Returns a dictionary keyed by scenario name. Each value is a DataFrame
+    containing mean, lower and upper summary statistics.
     """
 
     pct_diff = (
@@ -620,7 +596,11 @@ def calculate_percent_deaths_averted_by_district(
 
     results = {}
 
-    scenario_names = (summarized.columns.get_level_values(0).unique())
+    scenario_names = (
+        summarized.columns
+        .get_level_values(0)
+        .unique()
+    )
 
     for scenario in scenario_names:
         results[scenario] = pd.DataFrame(
@@ -1606,6 +1586,7 @@ def plot_district_maps_from_results(
     district_shapefile: Path,
     district_column: str = "ADM2_EN",
     district_names: Optional[List[str]] = None,
+    label_districts: Optional[List[str]] = None,
     title: str = "",
     colorbar_label: str = "",
     cmap: str = "coolwarm_r",
@@ -1617,56 +1598,21 @@ def plot_district_maps_from_results(
     """
     Plot district-level maps from a dataframe of district results.
 
-    Parameters
-    ----------
-    district_results:
-        Dataframe where:
-            - Index contains district names.
-            - Columns contain scenario names.
-            - Values are the quantities to plot.
-
-        Example:
-
-            district_results.columns = [
-                "Baseline",
-                "More Nurses",
-                "Fewer Nurses",
-            ]
-
-    district_shapefile:
-        Path to the Malawi district shapefile.
-
-    district_column:
-        Column in the shapefile containing district names.
-        Default is "ADM2_EN", matching your nurse analysis.
-
-    district_names:
-        Optional list of district names to plot. If None, use all districts
-        in the shapefile.
-
-    title:
-        Figure title.
-
-    colorbar_label:
-        Label for the shared colorbar.
-
-    cmap:
-        Matplotlib colormap. Default is "coolwarm_r".
-
-    figsize:
-        Figure size.
-
-    ncols:
-        Number of maps per row.
-
-    vmin, vmax:
-        Optional fixed colorbar limits. If not provided, use symmetric
-        limits based on the maximum absolute value across all scenarios.
-
-    Returns
-    -------
-    fig:
-        Matplotlib Figure.
+    Parameters:
+    district_results: Dataframe where, Index contains district names, Columns contain scenario names,
+    Values are the quantities to plot.
+    district_shapefile: Path to the Malawi district shapefile.
+    district_column: Column in the shapefile containing district names. Default is "ADM2_EN"
+    district_names: Optional list of district names to plot. If None, use all districts in the shapefile.
+    label_districts: Optional list of district names to label on the maps. If None or an empty list, no
+    district labels are displayed. If provided, only the specified districts are labelled.
+    title: Figure title.
+    colorbar_label: Label for the shared colorbar.
+    cmap: Matplotlib colormap. Default is "coolwarm_r".
+    figsize:Figure size.
+    ncols: Number of maps per row.
+    vmin, vmax: Optional fixed colorbar limits. If not provided, use symmetric limits based on the maximum
+    absolute value across all scenarios.
     """
 
     # District codes used to label the maps
@@ -1701,7 +1647,6 @@ def plot_district_maps_from_results(
         "Zomba": "ZO",
     }
 
-    # Load district shapefile
     district_map = gpd.read_file(district_shapefile)
 
     if district_column not in district_map.columns:
@@ -1719,7 +1664,6 @@ def plot_district_maps_from_results(
             district_results.index.intersection(district_names)
         ]
 
-    # Merging results with the shapefile
     gdf = district_map.merge(
         district_results,
         left_on=district_column,
@@ -1727,11 +1671,12 @@ def plot_district_maps_from_results(
         how="left",
     )
 
-    # Determine common color scale
     values = district_results.to_numpy(dtype=float)
 
     if not np.isfinite(values).any():
-        raise ValueError("No finite values were found in district_results.")
+        raise ValueError(
+            "No finite values were found in district_results."
+        )
 
     max_abs_value = np.nanmax(np.abs(values))
 
@@ -1741,7 +1686,6 @@ def plot_district_maps_from_results(
     if vmax is None:
         vmax = max_abs_value
 
-    # Create subplots
     scenario_names = list(district_results.columns)
     nrows = math.ceil(len(scenario_names) / ncols)
     fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=figsize, constrained_layout=True,)
@@ -1749,9 +1693,7 @@ def plot_district_maps_from_results(
     # Ensure axes is always a flat array.
     axes = np.atleast_1d(axes).flatten()
 
-    # Plot each district map
     for ax, scenario in zip(axes, scenario_names):
-
         # Plot district-level results.
         gdf.plot(
             column=scenario,
@@ -1762,28 +1704,23 @@ def plot_district_maps_from_results(
             vmin=vmin,
             vmax=vmax,
             ax=ax,
-            missing_kwds={
-                "color": "lightgrey",
-                "edgecolor": "black",
-                "hatch": "///",
-            },
+            missing_kwds={"color": "lightgrey", "edgecolor": "black", "hatch": "///",},
         )
 
-        # Adding district codes directly to the map.
+        # Adding district codes directly to the map
         for _, district in gdf.iterrows():
             district_name = district[district_column]
 
             district_code = district_code_map.get(district_name)
 
-            # Skip districts whose names do not match the dictionary.
+            # Skip districts whose names do not match the dictionary
             if district_code is None or district["geometry"] is None:
                 continue
 
             if district["geometry"].is_empty:
                 continue
 
-            # Obtain a point guaranteed to lie within the district polygon.
-            # Plot district-level results.
+            # Obtain a point guaranteed to lie within the district polygon
             gdf.plot(
                 column=scenario,
                 cmap=cmap,
@@ -1800,37 +1737,37 @@ def plot_district_maps_from_results(
                 },
             )
 
-            for _, district in gdf.iterrows():
-                district_name = district[district_column]
+            # Adding district codes only for selected districts.
+            if label_districts:
+                for _, district in gdf.iterrows():
+                    district_name = district[district_column]
 
-                district_code = district_code_map.get(district_name)
+                    # Only label districts selected by the user.
+                    if district_name not in label_districts:
+                        continue
 
-                # Skip districts whose names do not match the dictionary.
-                if district_code is None or district["geometry"] is None:
-                    continue
+                    district_code = district_code_map.get(district_name)
 
-                if district["geometry"].is_empty:
-                    continue
+                    # Skip districts whose names do not match the dictionary.
+                    if district_code is None or district["geometry"] is None:
+                        continue
 
-                # Obtain a point guaranteed to lie within the district polygon.
-                label_point = district["geometry"].representative_point()
+                    if district["geometry"].is_empty:
+                        continue
 
-                ax.annotate(
-                    text=district_code,
-                    xy=(label_point.x, label_point.y),
-                    ha="center",
-                    va="center",
-                    fontsize=9,
-                    fontweight="bold",
-                    color="black",
-                    bbox={
-                        "facecolor": "white",
-                        "edgecolor": "none",
-                        "alpha": 0.7,
-                        "pad": 1.2,
-                    },
-                    zorder=10,
-                )
+                    # Obtain a point guaranteed to lie within the district polygon.
+                    label_point = district["geometry"].representative_point()
+
+                    ax.annotate(
+                        text=district_code,
+                        xy=(label_point.x, label_point.y),
+                        ha="center",
+                        va="center",
+                        fontsize=9,
+                        fontweight="bold",
+                        color="black",
+                        zorder=10,
+                    )
 
             ax.set_title(str(scenario), fontsize=12)
             ax.axis("off")
@@ -1843,7 +1780,7 @@ def plot_district_maps_from_results(
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=vmin, vmax=vmax),)
     sm.set_array([])
 
-    fig.colorbar(sm,ax=axes, location="right", shrink=0.85, pad=0.02, label=colorbar_label,)
+    fig.colorbar(sm, ax=axes, location="right", shrink=0.85, pad=0.02, label=colorbar_label,)
     fig.suptitle(title, fontsize=15)
     return fig
 
