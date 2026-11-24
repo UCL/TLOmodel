@@ -2,6 +2,7 @@ import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from tlo import Date, Simulation
@@ -200,6 +201,41 @@ def get_summary_stats(logfile):
     df = output["tlo.methods.diabetic_retinopathy"]["summary_stats"].copy()
     df["date"] = pd.to_datetime(df["date"])
     return df.set_index("date").sort_index()
+
+def get_summary_stats(logfile):
+    """Read the DR module's monthly summary_stats log."""
+    output = parse_log_file(logfile)
+
+    df = output["tlo.methods.diabetic_retinopathy"]["summary_stats"].copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.set_index("date").sort_index()
+
+    # Annual deaths due to diabetes from the Demography log
+    deaths = output["tlo.methods.demography"]["death"].copy()
+    deaths["date"] = pd.to_datetime(deaths["date"])
+
+    diabetes_deaths = (
+        deaths.loc[deaths["cause"] == "diabetes"]
+        .groupby(deaths.loc[deaths["cause"] == "diabetes", "date"].dt.year)
+        .size()
+    )
+
+    # Initialise the monthly incidence column.
+    df["deaths_due_to_diabetes"] = 0
+
+    # Store each year's death count in the final monthly record
+    # for that year. annualise_monthly_results() will then sum
+    # this incidence column to obtain the annual death count.
+    for year, count in diabetes_deaths.items():
+
+        year_rows = df.index.year == year
+
+        if year_rows.any():
+            last_date = df.index[year_rows].max()
+
+            df.loc[last_date, "deaths_due_to_diabetes"] = count
+
+    return df
 
 
 def annualise_monthly_results(df):
@@ -445,34 +481,33 @@ def prepare_calibration_data(ensemble_summary):
         results.append(row)
 
     comparison = pd.DataFrame(results)
-
     return comparison
-
 
 
 def plot_calibration(comparison):
     """
     Figure 3.1:
-    A-C: Observed targets versus model estimates in the baseline year.
-    D: All calibration targets, retaining the existing point-and-error-bar plot.
+    A-C: Published observations versus model estimates matched to
+    the calendar year of each observation.
+    D: All year-matched calibration targets.
     """
 
     # Metrics used in panels A-C.
     panels = {
-        "A. DR prevalence": [
+        "B. DR prevalence": [
             ("Any DR", "dr_prevalence_among_diabetics_pct"),
             ("Mild/moderate", "dr_mild_or_moderate_among_diabetics_pct"),
             ("Severe", "dr_severe_among_diabetics_pct"),
             ("PDR", "dr_proliferative_among_diabetics_pct"),
         ],
 
-        "B. DMO prevalence": [
+        "C. DMO prevalence": [
             ("Any DMO", "dmo_prevalence_among_dr_pct"),
             ("Non-CS DMO", "dmo_non_clinically_significant_among_dr_pct"),
             ("CS DMO", "dmo_clinically_significant_among_dr_pct"),
         ],
 
-        "C. Vision impairment": [
+        "D. Vision impairment": [
             ("Moderate", "vision_moderate_among_diabetics_pct"),
             ("Severe", "vision_severe_among_diabetics_pct"),
             ("Blind", "blindness_among_diabetics_pct"),
@@ -484,12 +519,9 @@ def plot_calibration(comparison):
         figsize=(16, 11),
     )
 
-    # ---------------------------------------------------------
     # Panels A-C: grouped bar plots
-    # ---------------------------------------------------------
-
     for ax, (title, categories) in zip(
-        [axes[0, 0], axes[0, 1], axes[1, 0]],
+        [axes[0, 1], axes[1, 0], axes[1, 1]],
         panels.items(),
     ):
 
@@ -517,16 +549,16 @@ def plot_calibration(comparison):
 
             row = rows.iloc[0]
 
-            if pd.isna(row.get("model_baseline_estimate")):
+            if pd.isna(row.get("model_estimate")):
                 print(
-                    f"WARNING: No 2026 model estimate available "
-                    f"for '{metric}'."
+                    f"WARNING: No year-matched model estimate available "
+                    f"for '{metric}' in {row['year']}."
                 )
                 continue
 
             category_labels.append(label)
             observed_values.append(row["observed_value"])
-            model_values.append(row["model_baseline_estimate"])
+            model_values.append(row["model_estimate"])
 
             # Observed uncertainty intervals.
             observed_lower.append(
@@ -540,15 +572,15 @@ def plot_calibration(comparison):
                 else 0
             )
 
-            # Model uncertainty intervals.
+            # Model uncertainty intervals
             model_lower.append(
-                row["model_baseline_estimate"] - row["model_baseline_lower"]
-                if pd.notna(row.get("model_baseline_lower"))
+                row["model_estimate"] - row["model_lower"]
+                if pd.notna(row.get("model_lower"))
                 else 0
             )
             model_upper.append(
-                row["model_baseline_upper"] - row["model_baseline_estimate"]
-                if pd.notna(row.get("model_baseline_upper"))
+                row["model_upper"] - row["model_estimate"]
+                if pd.notna(row.get("model_upper"))
                 else 0
             )
 
@@ -590,7 +622,7 @@ def plot_calibration(comparison):
             color="tab:blue",
             edgecolor="black",
             linewidth=0.7,
-            label=f"Model ({BASELINE_YEAR})",
+            label=f"Model",
             zorder=3,
         )
 
@@ -613,11 +645,9 @@ def plot_calibration(comparison):
         ax.set_axisbelow(True)
         ax.legend(frameon=False)
 
-    # ---------------------------------------------------------
-    # Panel D: retain the existing all-targets plot
-    # ---------------------------------------------------------
 
-    ax = axes[1, 1]
+    # Panel D: retain the existing all-targets plot
+    ax = axes[0, 0]
 
     subset = comparison[
         comparison["metric"].isin(comparison["metric"].tolist())
@@ -626,7 +656,6 @@ def plot_calibration(comparison):
     subset = subset.reset_index(drop=True)
 
     for i, row in subset.iterrows():
-
         observed = row["observed_value"]
 
         if pd.notna(row.get("lower")) and pd.notna(row.get("upper")):
@@ -686,16 +715,12 @@ def plot_calibration(comparison):
 
     ax.set_yticks(range(len(subset)))
     ax.set_yticklabels(labels)
-    ax.set_title("D. All calibration targets", fontweight="bold")
+    ax.set_title("A. All calibration targets", fontweight="bold")
     ax.set_xlabel("Prevalence (%)")
     ax.grid(axis="x", alpha=0.25)
     ax.legend(frameon=False)
 
-    fig.suptitle(
-        "Model estimates compared with published observations",
-        fontsize=14,
-    )
-
+    fig.suptitle("Model estimates compared with published observations", fontsize=14)
     fig.tight_layout()
 
     fig.savefig(
@@ -705,10 +730,7 @@ def plot_calibration(comparison):
     )
 
     plt.close(fig)
-
     return comparison
-
-
 
 
 def export_analysis_workbook(
@@ -961,7 +983,40 @@ def plot_projection(ensemble_summary):
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 11))
 
-    for ax, (title, columns) in zip(axes.flatten(), figures.items()):
+    # Arrange panels:
+    # A: Prevalence among people with diabetes
+    # B: Diabetic retinopathy
+    # C: Diabetic macular oedema
+    # D: Vision impairment
+
+    panel_order = [
+        (
+            axes[0, 0],
+            "A. Prevalence among people with diabetes",
+            figures["D. Prevalence among people with diabetes"],
+            "Prevalence (%)",
+        ),
+        (
+            axes[0, 1],
+            "B. Diabetic retinopathy",
+            figures["A. Diabetic retinopathy"],
+            "Number of people",
+        ),
+        (
+            axes[1, 0],
+            "C. Diabetic macular oedema",
+            figures["B. Diabetic macular oedema"],
+            "Number of people",
+        ),
+        (
+            axes[1, 1],
+            "D. Vision impairment",
+            figures["C. Vision impairment"],
+            "Number of people",
+        ),
+    ]
+
+    for ax, title, columns, ylabel in panel_order:
 
         for col in columns:
 
@@ -989,13 +1044,9 @@ def plot_projection(ensemble_summary):
                 alpha=0.15
             )
 
-        ax.set_title(title)
+        ax.set_title(title, fontweight="bold")
         ax.set_xlabel("Year")
-
-        if title == "D. Prevalence among people with diabetes":
-            ax.set_ylabel("Prevalence (%)")
-        else:
-            ax.set_ylabel("Number of people")
+        ax.set_ylabel(ylabel)
 
         ax.grid(alpha=0.25)
         ax.legend(frameon=False, fontsize=8)
@@ -1221,50 +1272,109 @@ def plot_burden_decomposition(decomposition):
         dpi=300,
         bbox_inches="tight"
     )
-
     plt.close(fig)
 
 
-
 def make_care_cascade(annual):
-    """Prepare the care cascade data."""
+    """
+    Prepare annual DR/DMO burden, diagnosis, treatment and incidence data.
+    Disease-burden indicators are kept separate conceptually from
+    diagnosis and treatment indicators; they are not all successive
+    steps in a strict care cascade.
+    """
 
     df = annual.copy()
 
+    if "inc_dr_mild_or_moderate" in df.columns:
+        df["inc_dr_onset_any"] = df["inc_dr_mild_or_moderate"]
+
+    # Diagnosis pathway: screening or symptomatic presentation
     diagnosed_cols = [
         "n_diagnosed_screening",
         "n_diagnosed_symptomatic",
     ]
 
+    if all(c in df.columns for c in diagnosed_cols):
+        df["total_diagnosed_dr_dmo"] = df[diagnosed_cols].sum(axis=1)
+    else:
+        print(
+            "WARNING: Could not construct total diagnosed DR/DMO. "
+            f"Missing: {[c for c in diagnosed_cols if c not in df.columns]}"
+        )
+
+    # Treatment: this will represent DR OR DMO treatment once the
+    # corresponding logging line in diabetic_retinopathy.py is updated
     treatment_cols = [
         "n_on_treatment_screening",
         "n_on_treatment_symptomatic",
     ]
 
-    if all(c in df.columns for c in diagnosed_cols):
-        df["total_diagnosed_dr"] = df[diagnosed_cols].sum(axis=1)
-    elif "total_diagnosed_dr" not in df.columns:
-        print("WARNING: Diagnosed DR stock is not available.")
-
     if all(c in df.columns for c in treatment_cols):
-        df["total_on_treatment_dr"] = df[treatment_cols].sum(axis=1)
-    elif "total_on_treatment_dr" not in df.columns:
-        print("WARNING: Treatment stock is not available.")
+        df["total_on_treatment_dr_dmo"] = df[treatment_cols].sum(axis=1)
+    else:
+        print(
+            "WARNING: Could not construct total treatment count. "
+            f"Missing: {[c for c in treatment_cols if c not in df.columns]}"
+        )
+
+    # Total annual incident DR cases
+    incidence_cols = [
+        "inc_dr_mild_or_moderate",
+        "inc_dr_severe",
+        "inc_dr_proliferative",
+    ]
+
+    available_incidence_cols = [
+        c for c in incidence_cols if c in df.columns
+    ]
+
+    if available_incidence_cols:
+        df["inc_dr_any"] = df[available_incidence_cols].sum(axis=1)
+
+    # Main burden and care indicators
+    columns = [
+        "total_alive_diabetics",
+        "total_dr_any",
+        "total_dmo_any",
+        "total_vision_impaired",
+        "total_vision_severe_or_blindness",
+        "total_vision_blindness_due_to_dr",
+        "total_diagnosed_dr_dmo",
+        "total_on_treatment_dr_dmo",
+        "inc_dr_mild_or_moderate",
+        "inc_dr_severe",
+        "inc_dr_proliferative",
+        "inc_dr_any",
+        "deaths_due_to_diabetes",
+    ]
+
+    # Include diabetes-attributable deaths only if that measure has
+    # explicitly been added to the simulation output.
+    if "deaths_due_to_diabetes" in df.columns:
+        columns.append("deaths_due_to_diabetes")
+
+    available_columns = [
+        c for c in columns if c in df.columns
+    ]
 
     required = [
         "total_alive_diabetics",
         "total_dr_any",
-        "total_diagnosed_dr",
-        "total_on_treatment_dr",
+        "total_diagnosed_dr_dmo",
+        "total_on_treatment_dr_dmo",
     ]
 
-    missing = [c for c in required if c not in df.columns]
+    missing = [c for c in required if c not in available_columns]
 
     if missing:
-        print(f"Cannot construct complete care cascade. Missing: {missing}")
+        print(
+            "Cannot construct complete care cascade. "
+            f"Missing: {missing}"
+        )
         return None
 
-    return df[required].copy()
+    return df[available_columns].copy()
+
 
 
 
@@ -1292,56 +1402,31 @@ def plot_care_cascade(cascade):
         )
         return
 
-    fig, (ax1, ax2) = plt.subplots(
-        1, 2,
-        figsize=(17, 7),
-        gridspec_kw={"width_ratios": [1.15, 1]},
-    )
+    fig, (ax1, ax2) = plt.subplots(1, 2,figsize=(17, 7),gridspec_kw={"width_ratios": [1.15, 1]},)
 
-    # ---------------------------------------------------------
     # Panel A: existing care-cascade time series
-    # ---------------------------------------------------------
-
     labels = {
         "total_alive_diabetics": "People with diabetes",
         "total_dr_any": "People with DR",
-        "total_diagnosed_dr": "People diagnosed",
-        "total_on_treatment_dr": "People on treatment",
+        "total_dmo_any": "People with DMO",
+        "total_vision_impaired": "DR-attributable vision impairment",
+        "total_diagnosed_dr_dmo": "Diagnosed with DR/DMO",
+        "total_on_treatment_dr_dmo": "Receiving DR/DMO treatment",
     }
 
     for col, label in labels.items():
-        ax1.plot(
-            cascade.index,
-            cascade[col],
-            marker="o",
-            markersize=3,
-            label=label,
-        )
+        ax1.plot(cascade.index, cascade[col], marker="o", markersize=3, label=label)
 
-    ax1.set_title("A. Care cascade over time", fontweight="bold")
+    ax1.set_title("A. DR/DMO burden and care indicators over time", fontweight="bold")
     ax1.set_xlabel("Year")
     ax1.set_ylabel("Number of people")
     ax1.set_xlim(BASELINE_YEAR, FORECAST_END_YEAR)
     ax1.grid(alpha=0.25)
     ax1.legend(frameon=False, fontsize=9)
 
-    # ---------------------------------------------------------
     # Panel B: baseline versus forecast-year cascade
-    # ---------------------------------------------------------
-
-    stages = [
-        "total_alive_diabetics",
-        "total_dr_any",
-        "total_diagnosed_dr",
-        "total_on_treatment_dr",
-    ]
-
-    stage_labels = [
-        "Diabetes",
-        "DR",
-        "Diagnosed",
-        "On treatment",
-    ]
+    stages = list(labels.keys())
+    stage_labels = list(labels.values())
 
     baseline_values = cascade.loc[BASELINE_YEAR, stages].astype(float).values
     forecast_values = cascade.loc[FORECAST_END_YEAR, stages].astype(float).values
@@ -1371,45 +1456,6 @@ def plot_care_cascade(cascade):
         zorder=3,
     )
 
-    # Calculate the percentage reaching each successive stage.
-    def percentage_of_previous_step(values, stage_index):
-        if stage_index == 0:
-            return None
-
-        denominator = values[stage_index - 1]
-
-        if denominator == 0:
-            return float("nan")
-
-        return 100 * values[stage_index] / denominator
-
-    max_value = max(
-        max(baseline_values),
-        max(forecast_values),
-    )
-
-    for values, offset in [
-        (baseline_values, -bar_height / 2),
-        (forecast_values, bar_height / 2),
-    ]:
-
-        for i, value in enumerate(values):
-
-            percentage = percentage_of_previous_step(values, i)
-
-            annotation = f"{value:,.0f}"
-
-            if percentage is not None and pd.notna(percentage):
-                annotation += f" ({percentage:.0f}% of prior step)"
-
-            ax2.text(
-                value + max_value * 0.015,
-                i + offset,
-                annotation,
-                va="center",
-                fontsize=8,
-            )
-
     ax2.set_yticks(list(y))
     ax2.set_yticklabels(stage_labels)
     ax2.invert_yaxis()
@@ -1424,14 +1470,31 @@ def plot_care_cascade(cascade):
     ax2.set_axisbelow(True)
     ax2.legend(frameon=False)
 
-    # Leave space on the right for the numerical annotations.
-    ax2.set_xlim(0, max_value * 1.55)
-
-    fig.suptitle(
-        "Diabetic retinopathy care cascade",
-        fontsize=14,
+    # Determine the maximum value across both years.
+    max_value = max(
+        float(np.nanmax(baseline_values)),
+        float(np.nanmax(forecast_values)),
+        1.0,
     )
 
+    # Add numerical labels to the ends of the bars.
+    for values, offset in [
+        (baseline_values, -bar_height / 2),
+        (forecast_values, bar_height / 2),
+    ]:
+        for i, value in enumerate(values):
+            ax2.text(
+                value + max_value * 0.015,
+                y[i] + offset,
+                f"{value:,.0f}",
+                va="center",
+                fontsize=8,
+            )
+
+    # Leave space on the right for the numerical annotations.
+    ax2.set_xlim(0, max_value * 1.2)
+
+    fig.suptitle("Diabetic retinopathy: disease burden and care indicators", fontsize=14)
     fig.tight_layout()
 
     fig.savefig(

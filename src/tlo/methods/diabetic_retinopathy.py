@@ -974,7 +974,9 @@ class DiabeticRetinopathy(Module):
         )
 
         has_any_dmo = lm_init_dmo.predict(candidates, self.rng)
-        dmo_idx = has_any_dmo[has_any_dmo].index if has_any_dmo.any() else pd.Index([])
+        has_any_dmo = np.asarray(has_any_dmo).ravel().astype(bool)
+
+        dmo_idx = candidates.index[has_any_dmo] if has_any_dmo.any() else pd.Index([])
 
         if dmo_idx.empty:
             return
