@@ -1826,7 +1826,7 @@ fig_net_mon_benefit()
 
 # TODO: ADD TABLE
 
-# -------------------------------------- MAXIMUM ABILITY TO PAY ------------------------------------------------------
+# -------------------------------------- Ω------------------------------------------------------
 cost_effectiveness_value = 63
 # todo: we may need to use the averages an only look at those statistically significant DALYs averted
 

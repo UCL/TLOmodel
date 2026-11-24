@@ -1929,7 +1929,114 @@ incremental_mnh_costs_summ = summarise_cost_data(incremental_mnh_costs, _interva
 #  Next we calculate the cost per DALYs averted across the estimate DALYs
 cost = incremental_mnh_costs.stack().to_frame().T
 
+def summarise_cost_per_daly_averted(incremental_costs, dalys_averted):
+    # TODO: currently this drops 0 entries where 0 DALYs are averted from the estimate
 
+    """Summarise paired cost-per-DALY ratios by outcome and draw."""
+    summaries = {}
+
+    for outcome, dalys in dalys_averted.iterrows():
+        # Match the cost layout: rows are draws, columns are runs.
+        dalys = dalys.unstack("run")
+        if (
+            set(dalys.index) != set(incremental_costs.index)
+            or set(dalys.columns) != set(incremental_costs.columns)
+        ):
+            raise ValueError(f"Cost and DALY draw/run labels differ for {outcome!r}.")
+
+        dalys = dalys.reindex_like(incremental_costs)
+        zero_dalys = dalys.eq(0)
+        zero_counts = zero_dalys.sum(axis=1)
+        observed_counts = dalys.notna().sum(axis=1)
+
+        print(
+            f"{outcome}: {zero_counts.sum():,} exact zero DALY differences "
+            f"out of {observed_counts.sum():,} non-missing differences"
+        )
+        for draw, count in zero_counts[zero_counts.gt(0)].items():
+            print(f"  Draw {draw}: {count} of {observed_counts.loc[draw]} runs")
+
+        cost_per_daly = incremental_costs.div(dalys.mask(zero_dalys))
+
+        cost_per_daly = incremental_costs.div(dalys.mask(dalys.eq(0)))
+        summaries[outcome] = summarise_cost_data(cost_per_daly, _interval="ci")
+
+    result = pd.concat(summaries)
+    result.index = result.index.set_names(["outcome", "draw"])
+    return result
+
+
+cost_per_daly_averted_summ = summarise_cost_per_daly_averted(
+    incremental_mnh_costs,
+    dalys_outcomes_df,
+)
 
 #  --------------------------------------- MAXIMUM ABILITY TO PAY -----------------------------------------------------
+def summarise_maximum_ability_to_pay(dalys_averted, cost_effectiveness_value):
+    """Summarise maximum incremental spending by DALY outcome and draw."""
+    summaries = {}
+
+    for outcome, dalys in dalys_averted.iterrows():
+        # Rows are draws, columns are paired runs.
+        max_spending = dalys.unstack("run") * cost_effectiveness_value
+        summaries[outcome] = summarise_cost_data(max_spending, _interval="ci")
+
+    result = pd.concat(summaries)
+    result.index = result.index.set_names(["outcome", "draw"])
+    return result
+
+# TODO: review cost effectivness value
+max_ability_to_pay_summ = summarise_maximum_ability_to_pay(
+    dalys_outcomes_df,
+    cost_effectiveness_value=63,
+)
 #  ------------------------------------------ GENERATE TABLE ----------------------------------------------------------
+def build_cost_effectiveness_table(
+    cost_summary,
+    cost_per_daly_summary,
+    max_pay_summary,
+    draw_labels,
+    *,
+    max_pay_outcome="total_dalys_averted",
+):
+    cost_per_daly_columns = {
+        "total_dalys_averted": "Cost per all-cause DALY averted",
+        "adj_dalys_averted": "Cost per all-cause DALY averted incl. pregnancy loss",
+        "mat_neo_dalys_averted": "Cost per maternal and neonatal DALY averted",
+    }
+
+    estimates = [
+        ("Incremental cost", cost_summary),
+        *[
+            (label, cost_per_daly_summary.xs(outcome, level="outcome"))
+            for outcome, label in cost_per_daly_columns.items()
+        ],
+        ("Maximum ability to pay", max_pay_summary.xs(max_pay_outcome, level="outcome")),
+    ]
+
+    draws = cost_summary.sort_index().index
+    table = pd.DataFrame(
+        {"Scenario": [draw_labels.get(draw, str(draw)) for draw in draws]},
+        index=draws,
+    )
+
+    for label, summary in estimates:
+        table[f"{label} (USD)"] = summary["mean"]
+        table[f"{label}, 95% CI lower (USD)"] = summary["lower"]
+        table[f"{label}, 95% CI upper (USD)"] = summary["upper"]
+
+    return table.reset_index(drop=True)
+
+
+cost_effectiveness_table = build_cost_effectiveness_table(
+    incremental_mnh_costs_summ,
+    cost_per_daly_averted_summ,
+    max_ability_to_pay_summ,
+    draw_labels,
+)
+
+cost_effectiveness_table.to_csv(
+    f"{g_path}/cost_effectiveness_table.csv",
+    index=False,
+    float_format="%.2f",
+)
