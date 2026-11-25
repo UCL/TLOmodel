@@ -14,7 +14,7 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 SCENARIOS = ["ssp126", "ssp245", "ssp585"]
 VARIABLES = ["pr", "hurs", "huss", "rlds", "rsds", "sfcWind", "tas", "tasmax", "tasmin"]
 
-YEAR_START = 2025
+YEAR_START = 2024
 YEAR_END = 2040
 
 

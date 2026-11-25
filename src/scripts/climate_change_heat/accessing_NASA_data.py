@@ -31,7 +31,7 @@ BASE_DIR = Path(
 
 SCENARIOS  = ["ssp126", "ssp245", "ssp585"]
 VARIABLES  = ["pr", "hurs", "huss", "rlds", "rsds", "sfcWind", "tas", "tasmax", "tasmin"]
-YEARS      = list(range(2025, 2041))
+YEARS      = list(range(2024, 2071))
 
 ACTIVE_MODELS = [
     "ACCESS-ESM1-5",
