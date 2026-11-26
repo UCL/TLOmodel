@@ -487,7 +487,7 @@ class WeatherDisruptions(Module):
             Predictor('min_distance_to_clinic', external=True).apply(
                 lambda x: p['baseline_coef_min_distance'] * np.array(x)),
             Predictor('altitude', external=True).apply(lambda x: p['baseline_coef_altitude'] * x),
-            Predictor('urban_rural').when('urban', p['baseline_coef_urban']).otherwise(0.0),
+            Predictor('urban_rural').when('Urban', p['baseline_coef_urban']).otherwise(0.0),
             Predictor('zone', conditions_are_mutually_exclusive=True)
             .when('Central West', p['baseline_coef_central_west'])
             .when('Northern', p['baseline_coef_northern'])
@@ -507,7 +507,7 @@ class WeatherDisruptions(Module):
             Predictor('min_distance_to_clinic', external=True).apply(
                 lambda x: p['precipitation_coef_min_distance'] * x),
             Predictor('altitude', external=True).apply(lambda x: p['precipitation_coef_altitude'] * x),
-            Predictor('urban_rural').when('urban', p['precipitation_coef_urban']).otherwise(0.0),
+            Predictor('urban_rural').when('Urban', p['precipitation_coef_urban']).otherwise(0.0),
             Predictor('zone', conditions_are_mutually_exclusive=True)
             .when('Central West', p['precipitation_coef_central_west'])
             .when('Northern', p['precipitation_coef_northern'])
