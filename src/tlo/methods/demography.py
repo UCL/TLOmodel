@@ -102,6 +102,8 @@ class Demography(Module):
     # We should have 21 age range categories
     assert len(AGE_RANGE_CATEGORIES) == 21
 
+    # Here we declare parameters for this module. Each parameter has a name, data type,
+    # and longer description.
     PARAMETERS = {
         'max_age_initial': Parameter(Types.INT, 'The oldest age (in whole years) in the initial population'),
         'pop_2010': Parameter(Types.DATA_FRAME, 'Population in 2010 for initialising population'),
@@ -237,9 +239,7 @@ class Demography(Module):
         """
         1) Store all the cause of death represented in the imported GBD data
         2) Process the declarations of causes of death made by the disease modules
-        3) Define categorical properties for 'cause_of_death', 'region_of_residence', 'district_of_residence',
-           and facility level columns. This must be done here (not in PROPERTIES) because the category values
-           are only known after data has been loaded and other modules initialised.
+        # 3) Define categorical properties for 'cause_of_death', 'region_of_residence' and 'district_of_residence'
         """
 
         # 1) Store all the cause of death represented in the imported GBD data
@@ -248,7 +248,9 @@ class Demography(Module):
         # 2) Process the declarations of causes of death made by the disease modules
         self.process_causes_of_death()
 
-        # 3) Define categorical properties now that category values are known
+        # 3) Define categorical properties for 'cause_of_death', 'region_of_residence' and 'district_of_residence'
+        # Nb. This couldn't be done before categories for each of these has been determined following read-in of data
+        # and initialising of other modules.
         self.PROPERTIES['cause_of_death'] = Property(
             Types.CATEGORICAL,
             'The cause of death of this individual (the tlo_cause defined by the module)',
@@ -361,7 +363,10 @@ class Demography(Module):
             self.compute_initial_model_to_data_popsize_ratio(population.initial_size)
 
         # Compute the initial population scaling factor by district
+        # compute the scaling factors by district
+        # get the actual numbers in each district in 2010
         district_pop = self.parameters['pop_2010'].groupby('District')['Count'].sum()
+        # get the numbers in new population dataframe by district
         model_pop = df.district_of_residence[df.is_alive].value_counts()
 
         self.initial_model_to_data_popsize_ratio_district = \
@@ -489,7 +494,7 @@ class Demography(Module):
         worldpop_gdf = self.parameters["worldpop_gdf"].copy()
         worldpop_gdf["Z_prop"] = pd.to_numeric(worldpop_gdf["Z_prop"], errors="coerce")
 
-        df = self.sim.population.props.copy()
+        df = self.sim.population.props
 
         # Levels 0-3 only; level_4 (Other Hospital, Maternity) is not a TLO health system level
         facility_levels_types = {
@@ -646,8 +651,6 @@ class Demography(Module):
                     data={"facility_level": level, "counts_by_facility_id": counts},
                     description=f"Number of people assigned to each facility at level {level}",
                 )
-
-        self.sim.population.props = df
 
     @staticmethod
     def _edit_init_pop_so_that_equal_number_in_each_district(df) -> pd.DataFrame:
