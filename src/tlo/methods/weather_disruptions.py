@@ -936,16 +936,21 @@ class WeatherDisruptions(Module):
                 }
             )
         will_reschedule = self._determine_rescheduling(hsi_event_item)  # individual decides to go back
+
+        new_topen = current_date + DateOffset(
+            days=self._calculate_base_delay(hsi_event_item, prob_disruption, current_date)
+        )
+        window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
+        new_tclose = new_topen + DateOffset(days=window_days)
+
+        if hsi_event_item.hsi_event.module.__class__.__name__ in TIME_SENSITIVE_MODULES:
+            new_tclose = hsi_event_item.tclose  # clinical deadline doesn't move
+            will_reschedule =  new_topen < new_tclose  # too late if delay passes the deadline
+
         # but individual could decide to go back, but health system/disease module could refuse to reschedule
         cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
 
-        if will_reschedule and not cannot_reschedule: # i.e. patient wants to, disease module allows
-            new_topen = current_date + DateOffset(
-                days=self._calculate_base_delay(hsi_event_item, prob_disruption, current_date)
-            )
-            window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
-            new_tclose = new_topen + DateOffset(days=window_days)
-
+        if will_reschedule and not cannot_reschedule:  # i.e. patient wants to, disease module allows
             self.sim.modules["HealthSystem"].schedule_hsi_event(
                 hsi_event=hsi_event_item.hsi_event,
                 priority=hsi_event_item.priority,
@@ -958,13 +963,12 @@ class WeatherDisruptions(Module):
             self._increment_facility_treatment_counter(self._delayed_by_facility_treatment, facility_id, treatment_id)
         else:
             self._log_cancelled_hsi(
-                hsi_event_item, facility_id=facility_id, call_never_ran= True,
+                hsi_event_item, facility_id=facility_id, call_never_ran=True,
                 event_detail=event_detail,
             )
             self._disruptions_cancelled_count += 1
             self._increment_district_counter(self._cancelled_by_district, district)
             self._increment_facility_treatment_counter(self._cancelled_by_facility_treatment, facility_id, treatment_id)
-
         self._disruptions_hsi_total_count += 1
         self._increment_district_counter(self._hsi_total_by_district, district)
         self._increment_facility_treatment_counter(self._hsi_total_by_facility_treatment, facility_id, treatment_id)
