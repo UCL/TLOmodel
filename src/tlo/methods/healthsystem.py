@@ -1916,7 +1916,7 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                         hsi_event_item=item,
                         current_date=self.sim.date
                     )
-                    # Logging is handled in module
+                    # Logging is handled in WeatherDisruptions module
                     if climate_disrupted:
                         continue
                 if not item.hsi_event.is_all_declared_equipment_available:
