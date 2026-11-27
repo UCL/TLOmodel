@@ -822,7 +822,7 @@ class WeatherDisruptions(Module):
 
         fac_str, trt_str, dist_str = str(facility_used), str(treatment_id), str(district)
 
-        # every check (a rescheduled HSI is counted again when it comes back)
+        # count every hsi in this facility to provide a denominator
         self._hsi_checked_count += 1
         self._increment_district_counter(self._hsi_checked_by_district, dist_str)
         self._increment_facility_treatment_counter(self._hsi_checked_by_facility_treatment, fac_str, trt_str)
@@ -941,7 +941,7 @@ class WeatherDisruptions(Module):
 
         if will_reschedule and not cannot_reschedule: # i.e. patient wants to, disease module allows
             new_topen = current_date + DateOffset(
-                days=self._calculate_delay(hsi_event_item, prob_disruption, current_date)
+                days=self._calculate_base_delay(hsi_event_item, prob_disruption, current_date)
             )
             window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
             new_tclose = new_topen + DateOffset(days=window_days)
