@@ -939,16 +939,18 @@ class WeatherDisruptions(Module):
         # but individual could decide to go back, but health system/disease module could refuse to reschedule
         cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
 
-        if will_reschedule and not cannot_reschedule:
-            delay_days = self._calculate_delay(hsi_event_item, prob_disruption, current_date)
-            new_topen = current_date + DateOffset(days=delay_days)
+        if will_reschedule and not cannot_reschedule: # i.e. patient wants to, disease module allows
+            new_topen = current_date + DateOffset(
+                days=self._calculate_delay(hsi_event_item, prob_disruption, current_date)
+            )
+            window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
+            new_tclose = new_topen + DateOffset(days=window_days)
 
-            self.sim.modules["HealthSystem"]._add_hsi_event_queue_item_to_hsi_event_queue(
-                priority=hsi_event_item.priority,
-                clinic_eligibility=hsi_event_item.clinic_eligibility,
-                topen=new_topen,
-                tclose=new_topen,
+            self.sim.modules["HealthSystem"].schedule_hsi_event(
                 hsi_event=hsi_event_item.hsi_event,
+                priority=hsi_event_item.priority,
+                topen=new_topen,
+                tclose=new_tclose,
             )
             self._log_delayed_hsi(hsi_event_item, facility_id=facility_id, event_detail=event_detail)
             self._disruptions_delayed_count += 1
@@ -997,30 +999,15 @@ class WeatherDisruptions(Module):
         )
         return self.rng.random() < will_seek_care_prob
 
-    def _calculate_delay(
-        self,
-        hsi_event_item: HSIEventQueueItem,
-        prob_disruption: float,
-        current_date: Date,
-    ) -> int:
-        """Days of delay for rescheduling. For time-sensitive modules the delay is capped
-        so the new topen never exceeds the original tclose."""
+    def _calculate_base_delay(self, hsi_event_item, prob_disruption, current_date) -> int:
+        """Days of delay before re-seeking care (at least 1 day)."""
         base_delay = int(
             max(self.parameters["scale_factor_appointment_urgency"] * hsi_event_item.priority, 1)
             * prob_disruption
             * self.parameters["scale_factor_severity_disruption_and_delay"]
             * self.parameters["delay_in_seeking_care_weather"]
         )
-
-        window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
-        delay_days = max(0, base_delay + window_days)
-
-        module_name = hsi_event_item.hsi_event.module.__class__.__name__
-        if module_name in TIME_SENSITIVE_MODULES:
-            max_allowable_days = max(0, (hsi_event_item.tclose - current_date).days)
-            delay_days = min(delay_days, max_allowable_days)
-
-        return delay_days
+        return max(1, base_delay)
 
     def _log_delayed_hsi(self, hsi_event_item: HSIEventQueueItem, facility_id: Optional[str] = None,
                          event_detail: Optional[Dict] = None):
