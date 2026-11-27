@@ -945,7 +945,16 @@ class WeatherDisruptions(Module):
 
         if hsi_event_item.hsi_event.module.__class__.__name__ in TIME_SENSITIVE_MODULES:
             new_tclose = hsi_event_item.tclose  # clinical deadline doesn't move
-            will_reschedule =  new_topen < new_tclose  # too late if delay passes the deadline
+            will_reschedule = will_reschedule and new_topen < new_tclose  # too late if delay passes the deadline
+
+        if will_reschedule:
+            self.sim.modules["HealthSystem"].record_hsi_event(
+                hsi_event=hsi_event_item.hsi_event,
+                actual_appt_footprint=hsi_event_item.hsi_event.EXPECTED_APPT_FOOTPRINT,
+                did_run=False,
+                priority=hsi_event_item.priority,
+                clinic=hsi_event_item.clinic_eligibility,
+            )
 
         # but individual could decide to go back, but health system/disease module could refuse to reschedule
         cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
