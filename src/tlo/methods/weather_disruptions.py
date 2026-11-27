@@ -910,33 +910,36 @@ class WeatherDisruptions(Module):
     ):
         """Handle a disruption: determine supply/demand side, then reschedule or cancel."""
         event_detail = dict(event_detail or {})
-        is_supply_side = bool(self.rng.binomial(1, self.parameters["prop_supply_side_disruptions"]))
 
-        if is_supply_side and self.sim.modules["HealthSystem"].mode_appt_constraints == 2:
-            clinic = hsi_event_item.clinic_eligibility
-            footprint = hsi_event_item.hsi_event.expected_time_requests
-            self.sim.modules["HealthSystem"].running_total_footprint[clinic].update(footprint)
-            self._supply_side_disruptions_count += 1
-            self._increment_district_counter(self._supply_side_by_district, district)
-            self._increment_facility_treatment_counter(self._supply_side_by_facility_treatment, facility_id,
-                                                       treatment_id)
-        else:
-            self._demand_side_disruptions_count += 1
-            self._increment_district_counter(self._demand_side_by_district, district)
-            self._increment_facility_treatment_counter(self._demand_side_by_facility_treatment, facility_id,
-                                                       treatment_id)
+        is_supply_side = False
+        if self.sim.modules["HealthSystem"].mode_appt_constraints == 2:
+            is_supply_side = bool(self.rng.binomial(1, self.parameters["prop_supply_side_disruptions"]))
+            if is_supply_side:
+                self._supply_side_disruptions_count += 1
+                self._increment_district_counter(self._supply_side_by_district, district)
+                self._increment_facility_treatment_counter(
+                    self._supply_side_by_facility_treatment, facility_id, treatment_id
+                )
+            else:
+                self._demand_side_disruptions_count += 1
+                self._increment_district_counter(self._demand_side_by_district, district)
+                self._increment_facility_treatment_counter(
+                    self._demand_side_by_facility_treatment, facility_id, treatment_id
+                )
 
         if event_detail:
-            event_detail.update({
-                "district": district,
-                "is_supply_side": bool(is_supply_side),
-                "prob_disruption": float(prob_disruption),
-            })
+            event_detail.update(
+                {
+                    "district": district,
+                    "is_supply_side": is_supply_side,
+                    "prob_disruption": float(prob_disruption),
+                }
+            )
+        will_reschedule = self._determine_rescheduling(hsi_event_item)  # individual decides to go back
+        # but individual could decide to go back, but health system/disease module could refuse to reschedule
+        cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
 
-        will_reschedule = self._determine_rescheduling(hsi_event_item)
-        reschedule_refused = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
-
-        if will_reschedule and not reschedule_refused:
+        if will_reschedule and not cannot_reschedule:
             delay_days = self._calculate_delay(hsi_event_item, prob_disruption, current_date)
             new_topen = current_date + DateOffset(days=delay_days)
 
@@ -953,7 +956,7 @@ class WeatherDisruptions(Module):
             self._increment_facility_treatment_counter(self._delayed_by_facility_treatment, facility_id, treatment_id)
         else:
             self._log_cancelled_hsi(
-                hsi_event_item, facility_id=facility_id, call_never_ran=not reschedule_refused,
+                hsi_event_item, facility_id=facility_id, call_never_ran= True,
                 event_detail=event_detail,
             )
             self._disruptions_cancelled_count += 1
