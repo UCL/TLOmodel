@@ -52,7 +52,7 @@ OUTPUT_DIR = ("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/In
 COVARIATE_COLS = ["Zonename", "Resid", "Dist", "A105", "A114", "A109__Altitude",
                   "Ftype", "A109__Latitude", "A109__Longitude"]
 TLO_RF_DIR = Path(__file__).resolve().parents[3] / "resources" / "ResourceFile_WeatherDisruption"
-TLO_MODELS = {"MPI-ESM1-2-HR", "MIROC6", "CanESM5"}  # lowest / median / highest
+TLO_MODELS = {"MPI-ESM1-2-HR", "MIROC6", "ACCESS-CM2", "ACCESS-ESM1-5"}  # every model a tier maps to in TIER_TO_MODEL
 TLO_YEARS = (2025, 2041)  # must cover the TLO simulation years
 TLO_COLS = ["facility", "date", "wbgt5x_day", "wbgt5x_day_lag1", "precip_month"]
 

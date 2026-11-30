@@ -272,7 +272,11 @@ PROJECT = True
 PROJECT_HOLD_YEAR = True
 SSP_SCENARIOS = ["ssp126", "ssp245", "ssp585"]
 WBGT_MODELS = ["lowest", "median", "highest"]
-TIER_TO_MODEL = {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "CanESM5"}  # as in weather_disruptions.py
+TIER_TO_MODEL = {  # tier -> CMIP6 model, per SSP, as in the old wbgt_extreme_indices_facility_{tier}_{ssp}.csv
+    "ssp126": {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "ACCESS-CM2"},
+    "ssp245": {"lowest": "MPI-ESM1-2-HR", "median": "ACCESS-CM2", "highest": "ACCESS-ESM1-5"},
+    "ssp585": {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "ACCESS-CM2"},
+}  # as in weather_disruptions.py
 min_year_projection = 2025
 max_year_projection = 2041
 
@@ -1968,7 +1972,7 @@ if __name__ == "__main__":
             )
 
         def _load_future_climate(ssp, tier):
-            wbgt_path = os.path.join(PROJECTION_DIR, WBGT_PROJ_FILE_TPL.format(ssp=ssp, tier=TIER_TO_MODEL[tier]))
+            wbgt_path = os.path.join(PROJECTION_DIR, WBGT_PROJ_FILE_TPL.format(ssp=ssp, tier=TIER_TO_MODEL[ssp][tier]))
             if not os.path.exists(wbgt_path):
                 return None, [wbgt_path]
 
