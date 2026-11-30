@@ -217,6 +217,29 @@ facilities_clean = {clean_name(f): f
                     for f in facilities_with_lat_long["Fname"].dropna().unique()}
 print(f"\nRegistry facilities: {len(facilities_clean)}")
 
+# Registry names that differ only by a suffix such as "(COM)" clean to the same key, so
+# facilities_clean keeps only the last one. Give each DHIS2 facility whose cleaned name is
+# shared the registry name in its own DHIS2 district; it is then matched on that exact name.
+registry_dist = facilities_with_lat_long.drop_duplicates("Fname").set_index("Fname")["Dist"]
+clean_groups = {}
+for f in facilities_with_lat_long["Fname"].dropna().unique():
+    clean_groups.setdefault(clean_name(f), []).append(f)
+collision_rename = {}
+for reporting_facility in all_reporting_facilities:
+    candidates = clean_groups.get(clean_name(reporting_facility), [])
+    if len(candidates) > 1:
+        same_dist = [c for c in candidates
+                     if _norm_dist(registry_dist[c]) == _norm_dist(rep_district.get(reporting_facility, ""))]
+        if len(same_dist) == 1 and same_dist[0] != reporting_facility:
+            collision_rename[reporting_facility] = same_dist[0]
+for old, new in collision_rename.items():
+    print(f"⇄ COLLISION: '{old}' -> '{new}' (DHIS2 district {rep_district.get(old)})")
+dhis2[DHIS2_FACILITY_COL] = dhis2[DHIS2_FACILITY_COL].map(lambda f: collision_rename.get(f, f))
+coord_by_fac = {collision_rename.get(f, f): v for f, v in coord_by_fac.items()}
+rep_district = {collision_rename.get(f, f): v for f, v in rep_district.items()}
+all_reporting_facilities = [collision_rename.get(f, f) for f in all_reporting_facilities]
+assert len(set(all_reporting_facilities)) == len(all_reporting_facilities), "collision rename merged two facilities"
+
 
 def get_special_case_wbgt(district):
     """District-rule exposure: WBGT at the malawi_grid cell for that district.
@@ -276,7 +299,10 @@ for reporting_facility in all_reporting_facilities:
     reporting_clean = clean_name(reporting_facility)
     original_facility_name = None
 
-    if reporting_clean in facilities_clean:
+    if reporting_facility in registry_dist.index:   # exact registry name (incl. collision renames)
+        original_facility_name = reporting_facility
+        match_stats["exact"] += 1
+    elif reporting_clean in facilities_clean:
         original_facility_name = facilities_clean[reporting_clean]
         match_stats["exact"] += 1
     else:
