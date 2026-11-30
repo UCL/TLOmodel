@@ -71,7 +71,7 @@ class WeatherDisruptions(Module):
       * "precip" — baseline and precipitation linear models evaluated from coefficients.
       * "wbgt"   — a per-service WBGT->service response (spline lookup + lag coefficients)
         applied to a WBGT exposure series.
-    Both populate ``projected_precip_disruptions`` (keyed by facility, year, month, service),
+    Both populate ``projected_weather_disruptions`` (keyed by facility, year, month, service),
     so all runtime handling is shared across drivers.
     """
 
@@ -80,7 +80,7 @@ class WeatherDisruptions(Module):
     METADATA = {Metadata.USES_HEALTHSYSTEM}
 
     PARAMETERS = {
-        "projected_precip_disruptions": Parameter(
+        "projected_weather_disruptions": Parameter(
             Types.REAL, "Disruption probabilities by facility, year, month and service."
         ),
         "weather_event": Parameter(
@@ -336,6 +336,12 @@ class WeatherDisruptions(Module):
             )
         )
 
+        # every declared coefficient must have been loaded, and be a finite number
+        coef_names = [k for k in self.PARAMETERS if k.startswith(("baseline_coef_", "precipitation_coef_"))]
+        bad = {k: self.parameters.get(k) for k in coef_names
+               if not isinstance(self.parameters.get(k), (int, float)) or not np.isfinite(self.parameters.get(k))}
+        assert not bad, f"Coefficients missing or not numeric: {bad}"
+
         ssp = self.parameters["climate_ssp"]
         model = self.parameters["climate_model_ensemble_model"]
 
@@ -465,7 +471,9 @@ class WeatherDisruptions(Module):
             self._build_precip_disruptions()
         else:
             self._build_wbgt_disruptions()
-        t = self.parameters["projected_precip_disruptions"]
+        t = self.parameters["projected_weather_disruptions"]
+        assert not t["disruption"].isna().any() and t["disruption"].between(0, 1).all(), \
+            "Invalid disruption probabilities"
         if "all" not in set(t["service"]):
             keys = ["RealFacility_ID", "year", "month"]
             all_rows = t.groupby(keys, as_index=False).agg(
@@ -474,15 +482,15 @@ class WeatherDisruptions(Module):
             )
             all_rows["service"] = "all"
             all_rows["pred_baseline"] = np.nan
-            all_rows["pred_precip"] = np.nan
-            self.parameters["projected_precip_disruptions"] = pd.concat([t, all_rows[t.columns]], ignore_index=True)
+            all_rows["pred_weather"] = np.nan
+            self.parameters["projected_weather_disruptions"] = pd.concat([t, all_rows[t.columns]], ignore_index=True)
 
     def build_linear_models(self):
         p = self.parameters
 
         self.lm_baseline = LinearModel(
             LinearModelType.ADDITIVE,
-            0,
+            p['baseline_coef_intercept'],
             Predictor('year', external=True).apply(lambda x: p['baseline_coef_year'] * x),
             Predictor('min_distance_to_clinic', external=True).apply(
                 lambda x: p['baseline_coef_min_distance'] * np.array(x)),
@@ -502,7 +510,7 @@ class WeatherDisruptions(Module):
 
         self.lm_precipitation = LinearModel(
             LinearModelType.ADDITIVE,
-            0,
+            p['precipitation_coef_intercept'],
             Predictor('year', external=True).apply(lambda x: p['precipitation_coef_year'] * x),
             Predictor('min_distance_to_clinic', external=True).apply(
                 lambda x: p['precipitation_coef_min_distance'] * x),
@@ -550,6 +558,16 @@ class WeatherDisruptions(Module):
             'facility_type', 'Latitude', 'Longitude', 'min_distance_to_clinic'
         ]
         facility_chars = facility_chars.T
+
+        # every level with a coefficient must exist in the data, otherwise its .when() never matches
+        for col, levels in {
+            "urban_rural": {"Urban"},
+            "zone": {"Central West", "Northern", "South East", "South West"},
+            "ownership": {"Government", "Private"},
+        }.items():
+            not_in_data = levels - set(facility_chars[col].dropna())
+            assert not not_in_data, f"{col}: {not_in_data} not found in facility data"
+
         facilities = precip_monthly.columns.tolist()
         n_time = len(precip_monthly)
 
@@ -636,15 +654,15 @@ class WeatherDisruptions(Module):
         base = facility_month_df[["RealFacility_ID", "year", "month"]].copy()
         base["disruption"] = prob_disruption
         base["pred_baseline"] = pred_baseline
-        base["pred_precip"] = pred_precip
+        base["pred_weather"] = pred_precip  # precip model prediction
         base["weather_event_value"] = facility_month_df["precip_monthly"].values
 
         services = self._services or [p["services_affected_precip"]]
-        self.parameters["projected_precip_disruptions"] = pd.concat(
+        self.parameters["projected_weather_disruptions"] = pd.concat(
             [base.assign(service=s) for s in services], ignore_index=True
         )[[
             "RealFacility_ID", "year", "month", "service", "disruption",
-            "pred_baseline", "pred_precip", "weather_event_value"
+            "pred_baseline", "pred_weather", "weather_event_value"
         ]]
 
     def _build_wbgt_disruptions(self):
@@ -701,12 +719,12 @@ class WeatherDisruptions(Module):
                 "service": service,
                 "disruption": disruption,
                 "pred_baseline": mu_baseline,
-                "pred_precip": mu_wbgt,
+                "pred_weather": mu_wbgt,
                 "weather_event_value": exposure[WBGT_VAR],
             })
             results.append(out)
 
-        p["projected_precip_disruptions"] = pd.concat(results, ignore_index=True)
+        p["projected_weather_disruptions"] = pd.concat(results, ignore_index=True)
 
     def _wbgt_log_mu(self, df, table, model):
         """log(mu) for every row of df, for one model ("baseline" or "wbgt")."""
@@ -719,6 +737,8 @@ class WeatherDisruptions(Module):
         # month fixed effect
         month_rows = rows[rows["parameter_name"] == MONTH_FE_NAME]
         month_fe = dict(zip(month_rows["level"].astype(float).astype(int), month_rows["value"]))
+        missing_months = set(df["month"]) - set(month_fe)
+        assert not missing_months, f"No month fixed effect for months {sorted(missing_months)}"
         log_mu += df["month"].map(month_fe).values
 
         # zone fixed effect, using 2025
@@ -754,7 +774,8 @@ class WeatherDisruptions(Module):
             spline = rows[rows["parameter_name"] == "spline"].copy()
             spline["level"] = spline["level"].astype(float)
             spline = spline.sort_values("level")
-            wbgt = np.clip(df[WBGT_VAR].values.astype(float), wbgt_lo, wbgt_hi)
+            assert len(spline) >= 2, "WBGT spline lookup has fewer than 2 points"
+            wbgt =np.clip(df[WBGT_VAR].values.astype(float), wbgt_lo, wbgt_hi)
             log_mu += np.interp(wbgt, spline["level"], spline["value"])
 
         return log_mu
@@ -773,7 +794,10 @@ class WeatherDisruptions(Module):
             # categorical: 1 if the facility has this level
             if term.startswith("me_" + model_col + "_"):
                 level = term[len("me_" + model_col + "_"):].lower()
-                return np.array([1.0 if _safe_name(v).lower() == level else 0.0 for v in df[tlo_col]])
+                matches = np.array([1.0 if _safe_name(v).lower() == level else 0.0 for v in df[tlo_col]])
+                # a level that matches no facility would silently contribute 0 everywhere
+                assert matches.any(), f"{term}: level '{level}' not found in facility column '{tlo_col}'"
+                return matches
 
         raise KeyError(f"No TLO column for {term}")
 
@@ -817,7 +841,7 @@ class WeatherDisruptions(Module):
         if service is None:
             return False, False  # treatment not weather-affected
 
-        if facility_used not in self.parameters["projected_precip_disruptions"]["RealFacility_ID"].values:
+        if facility_used not in self.parameters["projected_weather_disruptions"]["RealFacility_ID"].values:
             return False, False
 
         fac_str, trt_str, dist_str = str(facility_used), str(treatment_id), str(district)
@@ -860,7 +884,7 @@ class WeatherDisruptions(Module):
 
     def _get_disruption_probability(self, facility_id, year: int, month: int, service: str) -> float:
         """Look up and scale the disruption probability for a facility/year/month/service."""
-        disruption_probs = self.parameters["projected_precip_disruptions"]
+        disruption_probs = self.parameters["projected_weather_disruptions"]
         mask = (
             (disruption_probs["RealFacility_ID"] == facility_id)
             & (disruption_probs["year"] == year)
@@ -879,7 +903,7 @@ class WeatherDisruptions(Module):
         """Extra per-event fields for detailed logging. Returns {} if off or row absent."""
         if not self.parameters.get("detailed_disruption_logging", False):
             return {}
-        t = self.parameters["projected_precip_disruptions"]
+        t = self.parameters["projected_weather_disruptions"]
         mask = (
             (t["RealFacility_ID"] == facility_id)
             & (t["year"] == year)
@@ -894,7 +918,7 @@ class WeatherDisruptions(Module):
             "weather_event": self.parameters.get("weather_event", "precip"),
             "weather_event_value": float(r["weather_event_value"]) if "weather_event_value" in r else float("nan"),
             "pred_baseline": float(r["pred_baseline"]) if "pred_baseline" in r else float("nan"),
-            "pred_precip": float(r["pred_precip"]) if "pred_precip" in r else float("nan"),
+            "pred_weather": float(r["pred_weather"]) if "pred_weather" in r else float("nan"),
             "base_disruption": float(r["disruption"]),
         }
 
@@ -947,14 +971,8 @@ class WeatherDisruptions(Module):
             new_tclose = hsi_event_item.tclose  # clinical deadline doesn't move
             will_reschedule = will_reschedule and new_topen < new_tclose  # too late if delay passes the deadline
 
-        if will_reschedule:
-            self.sim.modules["HealthSystem"].record_hsi_event(
-                hsi_event=hsi_event_item.hsi_event,
-                actual_appt_footprint=hsi_event_item.hsi_event.EXPECTED_APPT_FOOTPRINT,
-                did_run=False,
-                priority=hsi_event_item.priority,
-                clinic=hsi_event_item.clinic_eligibility,
-            )
+        # A delayed HSI is not written to the HealthSystem HSI_Event log here: it gets one row when it
+        # eventually runs (or one never-ran row if cancelled). The delay itself is in Weather_delayed_*.
 
         # but individual could decide to go back, but health system/disease module could refuse to reschedule
         cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
