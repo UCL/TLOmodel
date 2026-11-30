@@ -51,7 +51,10 @@ OUTPUT_DIR = ("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/In
 
 COVARIATE_COLS = ["Zonename", "Resid", "Dist", "A105", "A114", "A109__Altitude",
                   "Ftype", "A109__Latitude", "A109__Longitude"]
-
+TLO_RF_DIR = Path(__file__).resolve().parents[3] / "resources" / "ResourceFile_WeatherDisruption"
+TLO_MODELS = {"MPI-ESM1-2-HR", "MIROC6", "CanESM5"}  # lowest / median / highest
+TLO_YEARS = (2025, 2041)  # must cover the TLO simulation years
+TLO_COLS = ["facility", "date", "wbgt5x_day", "wbgt5x_day_lag1", "precip_month"]
 
 # ---------------------------------------------------------------------------
 # Time handling — NEX-GDDP-CMIP6 uses a NoLeap (365-day) calendar, so the
@@ -328,6 +331,33 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
         # ---- Extreme file: WBGTx / WBGT5x + precip + lags ----
         extreme_base_vars = EXTREME_VARS + PRECIP_VARS
         extreme_df = _long_frame(extreme_base_vars)
+
+        # ---- Extreme file: WBGTx / WBGT5x + precip + lags ----
+        extreme_base_vars = EXTREME_VARS + PRECIP_VARS
+        extreme_df = _long_frame(extreme_base_vars)
+        # Add lags per facility for the extreme indices
+        for col in EXTREME_VARS:
+            for lag in LAG_MONTHS:
+                extreme_df[f"{col}_lag{lag}"] = (
+                    extreme_df.groupby("facility")[col].shift(lag)
+                )
+        out_extreme = os.path.join(
+            OUTPUT_DIR,
+            f"wbgt_extreme_indices_facility_{model_id}_{WBGT_SCENARIO}.csv",
+        )
+        extreme_df.to_csv(out_extreme, index=False)
+        print(f"  EXTREME {extreme_df['facility'].nunique()} facilities x "
+              f"{extreme_df['date'].nunique()} months -> {Path(out_extreme).name}")
+
+        # ---- Slim copy for TLO (after lags, so the first year keeps its lag) ----
+        if model_id in TLO_MODELS:
+            slim = extreme_df.loc[extreme_df["date"].dt.year.between(*TLO_YEARS), TLO_COLS]
+            out_tlo = TLO_RF_DIR / f"ResourceFile_WBGT_Exposure_{model_id}_{WBGT_SCENARIO}.csv"
+            slim.round(3).to_csv(out_tlo, index=False)
+            print(f"  TLO     {len(slim):,} rows -> {out_tlo.name}")
+        if model_id in TLO_MODELS:
+            slim = extreme_df.loc[extreme_df["date"].dt.year.between(*TLO_YEARS), TLO_COLS]
+            slim.round(3).to_csv(TLO_RF_DIR / f"ResourceFile_WBGT_Exposure_{model_id}_{WBGT_SCENARIO}.csv", index=False)
         # Add lags per facility for the extreme indices
         for col in EXTREME_VARS:
             for lag in LAG_MONTHS:
