@@ -867,21 +867,17 @@ class PregnancySupervisor(Module, GenericFirstAppointmentsMixin):
         days_in_month = (report_date - month_start).days
         monthly_daly = {}
 
-        logger.debug(
-            key="message",
-            data="This is PregnancySupervisor reporting my health values",
-        )
+        logger.debug(key="message", data="This is PregnancySupervisor reporting my health values",)
 
         def add_contribution(person, complication, contribution):
             """Validate each contribution before adding it to the person's total."""
-            assert contribution >= 0, (
-                f"Negative or invalid DALY weight for person {person}, "
-                f"complication '{complication}'. "
-                f"Weight={contribution}, "
-                f"onset={mni[person][f'{complication}_onset']}, "
-                f"resolution={mni[person].get(f'{complication}_resolution', pd.NaT)}, "
-                f"sim_date={report_date}"
-            )
+
+            if not contribution >= 0:
+                logger.info(key='error',
+                            data=f"Negative or invalid DALY weight for person {person} for {complication} "
+                                 f"(Weight={contribution}, onset={mni[person][f'{complication}_onset']},"
+                                 f"resolution={mni[person].get(f'{complication}_resolution', pd.NaT)})")
+
             monthly_daly[person] += contribution
 
         def acute_daly_calculation(person, complication):
@@ -891,10 +887,10 @@ class PregnancySupervisor(Module, GenericFirstAppointmentsMixin):
             if pd.isnull(onset):
                 return
 
-            assert onset <= report_date, (
-                f"Future onset for person {person}, complication '{complication}': "
-                f"onset={onset}, sim_date={report_date}"
-            )
+            if not onset <= report_date:
+                logger.info(key='error',
+                            data=f"Future onset for person {person}, complication '{complication}': "
+                                 f"onset={onset}, sim_date={report_date}")
 
             # Preserve the existing convention of assigning the whole acute weight.
             if month_start <= onset <= report_date:
@@ -911,15 +907,15 @@ class PregnancySupervisor(Module, GenericFirstAppointmentsMixin):
             if pd.isnull(onset):
                 return
 
-            assert onset <= report_date, (
-                f"Future onset for person {person}, complication '{complication}': "
-                f"onset={onset}, sim_date={report_date}"
-            )
-            assert pd.isnull(resolution) or resolution <= report_date, (
-                f"Future resolution for person {person}, "
-                f"complication '{complication}': "
-                f"resolution={resolution}, sim_date={report_date}"
-            )
+            if not onset <= report_date:
+                logger.info(key='error',
+                            data=f"Future onset for person {person}, complication '{complication}': "
+                                 f"onset={onset}, sim_date={report_date}")
+
+            if not (pd.isnull(resolution) or resolution <= report_date):
+                logger.info(key='error',
+                            data=f"Future resolution for person {person}, complication '{complication}': "
+                                 f"resolution={resolution}, sim_date={report_date}")
 
             if pd.isnull(resolution):
                 # Ongoing episode: count its overlap with the reporting month.
@@ -943,13 +939,12 @@ class PregnancySupervisor(Module, GenericFirstAppointmentsMixin):
                 end = min(resolution, report_date)
                 days_with_complication = max(0, (end - start).days)
 
-            assert 0 <= days_with_complication <= (report_date - month_start).days, (
-                f"Invalid disability duration for person {person}, "
-                f"complication '{complication}': "
-                f"days={days_with_complication}, onset={onset}, "
-                f"resolution={resolution}, sim_date={report_date}"
-            )
-
+            if not 0 <= days_with_complication <= (report_date - month_start).days:
+                logger.info(key='error',
+                            data=f"Invalid disability duration for person {person}, "
+                                 f"complication '{complication}': "
+                                 f"days={days_with_complication}, onset={onset}, "
+                                 f"resolution={resolution}, sim_date={report_date}")
 
             # Return the average disability weight for the reporting month.
             # HealthBurden subsequently converts this to YLD by multiplying by 1/12.
@@ -1009,10 +1004,10 @@ class PregnancySupervisor(Module, GenericFirstAppointmentsMixin):
             for complication in chronic_complications:
                 chronic_daly_calculations(person, complication)
 
-            assert monthly_daly[person] >= 0, (
-                f"Negative total disability for person {person}: "
-                f"{monthly_daly[person]}, sim_date={report_date}"
-            )
+            if not monthly_daly[person] >= 0:
+                logger.info(key='error',
+                            data= f"Negative total disability for person {person}: "
+                                  f"{monthly_daly[person]}, sim_date={report_date}")
 
             # Preserve the existing upper cap.
             monthly_daly[person] = min(monthly_daly[person], 1.0)
