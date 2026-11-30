@@ -54,6 +54,7 @@ WBGT_CHARACTERISTIC_COLUMNS = {
 TIER_TO_MODEL = {
     "lowest": "MPI-ESM1-2-HR",
     "median": "MIROC6",
+    "mean": "MIROC6",
     "highest": "CanESM5",
 }
 
@@ -392,7 +393,7 @@ class WeatherDisruptions(Module):
         )
 
         model_id = TIER_TO_MODEL.get(tier, tier)
-        exposure_path = rf_dir / f"wbgt_extreme_indices_facility_{model_id}_{ssp}.csv"
+        exposure_path = rf_dir / f"ResourceFile_WBGT_Exposure_{model_id}_{ssp}.csv"
         if not exposure_path.exists():
             raise FileNotFoundError(
                 f"WBGT exposure file not found: {exposure_path} (ssp={ssp}, tier={tier} -> model={model_id})"
