@@ -1791,12 +1791,12 @@ class HealthSystem(Module):
                     )
                     self.running_total_footprint[clinic].update(actual_call)
 
-                    # FIX (Bug 4): Added missing `clinic=clinic` argument to both record_hsi_event calls.
                     self.record_hsi_event(
                         hsi_event=event,
                         actual_appt_footprint=actual_appt_footprint,
                         did_run=True,
                         priority=_priority,
+                        clinic=clinic,
                     )
 
                 else:
@@ -1810,6 +1810,7 @@ class HealthSystem(Module):
                         actual_appt_footprint=event.EXPECTED_APPT_FOOTPRINT,
                         did_run=False,
                         priority=_priority,
+                        clinic=clinic,
                     )
 
         return _to_be_held_over
@@ -1919,7 +1920,7 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                     # Logging is handled in WeatherDisruptions module
                     if climate_disrupted:
                         continue
-                if not item.hsi_event.is_all_declared_equipment_available:
+                if not item.hsi_event.is_all_declared_equipment_available and not climate_disrupted:
                     self.module.call_and_record_never_ran_hsi_event(
                         hsi_event=item.hsi_event,
                         priority=item.priority,
