@@ -82,3 +82,6 @@ recent_sanitation_window_years,1,local,1,5,vague prior,
 avg_weight_psac_kg,17.5,universal,10,25,vague prior,"Child 0-5, maximum weight 17.5kg (WHO- average between girls/boys)"
 avg_weight_sac_kg,30,universal,20,50,vague prior,"Child aged 5-15, use mid-point age 10: 50th percentile weight=30kg"
 avg_weight_adult_kg,62,universal,50,80,vague prior,"Adult, average weight 62kg"
+odds_ratio_health_seeking_schisto_heavy,0.4,local,0,10,calibration input,assumption
+prob_referral_for_schisto_testing,0.4,local,0,1,calibration input,assumption
+minimum_days_between_treatment_and_retesting,90,local,0,365,modelling assumption,user specified
