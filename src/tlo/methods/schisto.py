@@ -393,7 +393,7 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
             disability_weights_for_each_person_with_symptoms, fill_value=0.0
         )
         
-   def report_summary_stats(self):
+    def report_summary_stats(self):
         """Returns disease numbers by sex, age, species, and infection status."""
         return {
             f'number_with_any_infection_with_{spec_name}': get_counts_by_sex_and_age_group(
