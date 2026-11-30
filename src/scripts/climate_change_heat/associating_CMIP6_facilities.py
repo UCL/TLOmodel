@@ -158,24 +158,19 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+
 # ---------------------------------------------------------------------------
 # Per model: extract projected WBGT + precip at each facility's nearest grid cell
 # ---------------------------------------------------------------------------
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 avg_wbgt_accum = {var: {fac: [] for fac in facility_names} for var in ALL_VARS}
 
 for WBGT_SCENARIO in WBGT_SCENARIOS:
     model_files = find_model_files(WBGT_DIRECTORY, WBGT_SCENARIO)
-    if not model_files:
-        raise FileNotFoundError(
-            f"No '{WBGT_FILE_PREFIX}*.nc' under {WBGT_DIRECTORY}/*/{WBGT_SCENARIO}/")
     print(f"CMIP6 model files ({WBGT_SCENARIO}): {len(model_files)} "
           f"({[m for m, _ in model_files]})")
 
     for model_id, path in model_files:
         print(f"\n--- {model_id} [{WBGT_SCENARIO}] ---")
-    for model_id, path in model_files:
-        print(f"\n--- {model_id} ---")
 
         try:
             time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)
@@ -229,18 +224,16 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
             raise KeyError(f"{precip_path.name}: {missing_pr} not in "
                            f"{list(ds_pr.data_vars)}")
 
+        # daily WBGT -> monthly mean (wbgt_day/night), monthly max (wbgtx_*) and
+        # monthly max of the within-month 5-day rolling mean (wbgt5x_*)
         monthly = {}
-
-        # daily WBGT -> monthly mean
-
         for var in WBGT_VARS:
             bracket = var.split("_")[-1]  # "day" or "night"
-            arr = ds[var].values
-            series = arr[:, iy, ix].astype(float)
+            series = ds[var].values[:, iy, ix].astype(float)
             if far.any():
                 series[:, far] = np.nan
             daily_df = pd.DataFrame(series, index=date_keys, columns=facility_names)
-
+            monthly[var] = daily_df.groupby(level=0).mean()
             monthly[f"wbgtx_{bracket}"] = daily_df.groupby(level=0).max()
             monthly[f"wbgt5x_{bracket}"] = daily_df.groupby(level=0).apply(
                 lambda m: m.rolling(5, min_periods=5).mean().max()
@@ -248,36 +241,7 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
             for j, fac in enumerate(facility_names):
                 avg_wbgt_accum[var][fac].append(np.nanmean(series[:, j]))
 
-        # ---- Monthly extreme indices from the same daily WBGT arrays ----
-        # WBGTx = monthly max of daily WBGT
-        # WBGT5x = monthly max of within-month 5-day rolling mean
-        monthly = {}
-
-        # daily WBGT -> monthly mean (populates monthly["wbgt_day"], monthly["wbgt_night"])
-        for var in WBGT_VARS:
-            arr = ds[var].values
-            series = arr[:, iy, ix].astype(float)
-            if far.any():
-                series[:, far] = np.nan
-            daily_df = pd.DataFrame(series, index=date_keys, columns=facility_names)
-            monthly[var] = daily_df.groupby(level=0).mean()          # <-- this line must exist
-            for j, fac in enumerate(facility_names):
-                avg_wbgt_accum[var][fac].append(np.nanmean(series[:, j]))
-
-        # Extreme indices (populates monthly["wbgtx_day"], monthly["wbgt5x_day"], etc.)
-        for var in WBGT_VARS:
-            bracket = var.split("_")[-1]
-            arr = ds[var].values
-            series = arr[:, iy, ix].astype(float)
-            if far.any():
-                series[:, far] = np.nan
-            daily_df = pd.DataFrame(series, index=date_keys, columns=facility_names)
-            monthly[f"wbgtx_{bracket}"] = daily_df.groupby(level=0).max()
-            monthly[f"wbgt5x_{bracket}"] = daily_df.groupby(level=0).apply(
-                lambda m: m.rolling(5, min_periods=5).mean().max()
-            )
-
-        # THEN the precip block (uses wbgt_month_index from monthly["wbgt_day"])
+        # monthly precip on the same month index
         wbgt_month_index = monthly[WBGT_VARS[0]].index
         if ds_pr.sizes[WBGT_TIME_COORD] != len(wbgt_month_index):
             raise AssertionError(
@@ -285,17 +249,16 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
                 f"WBGT has {len(wbgt_month_index)}")
 
         for var in PRECIP_VARS:
-            arr = ds_pr[var].values
-            series = arr[:, iy, ix].astype(float)
+            series = ds_pr[var].values[:, iy, ix].astype(float)
             if far.any():
                 series[:, far] = np.nan
-            monthly[var] = pd.DataFrame(series, index=wbgt_month_index,
-                                        columns=facility_names)
+            monthly[var] = pd.DataFrame(series, index=wbgt_month_index, columns=facility_names)
             for j, fac in enumerate(facility_names):
                 avg_wbgt_accum[var][fac].append(np.nanmean(series[:, j]))
 
         ds.close()
         ds_pr.close()
+
         # assemble long: facility, date, and the requested variable set
         dates = (pd.PeriodIndex(monthly[WBGT_VARS[0]].index, freq="M")
                  .to_timestamp(how="end").normalize())
@@ -318,33 +281,18 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
             return df
 
         # ---- Mean file: monthly-mean WBGT + precip ----
-        mean_vars = WBGT_VARS + PRECIP_VARS
-        mean_df = _long_frame(mean_vars)
-        out_mean = os.path.join(
-            OUTPUT_DIR,
-            f"wbgt_monthly_mean_facility_{model_id}_{WBGT_SCENARIO}.csv",
-        )
+        mean_df = _long_frame(WBGT_VARS + PRECIP_VARS)
+        out_mean = os.path.join(OUTPUT_DIR, f"wbgt_monthly_mean_facility_{model_id}_{WBGT_SCENARIO}.csv")
         mean_df.to_csv(out_mean, index=False)
         print(f"  MEAN    {mean_df['facility'].nunique()} facilities x "
               f"{mean_df['date'].nunique()} months -> {Path(out_mean).name}")
 
         # ---- Extreme file: WBGTx / WBGT5x + precip + lags ----
-        extreme_base_vars = EXTREME_VARS + PRECIP_VARS
-        extreme_df = _long_frame(extreme_base_vars)
-
-        # ---- Extreme file: WBGTx / WBGT5x + precip + lags ----
-        extreme_base_vars = EXTREME_VARS + PRECIP_VARS
-        extreme_df = _long_frame(extreme_base_vars)
-        # Add lags per facility for the extreme indices
+        extreme_df = _long_frame(EXTREME_VARS + PRECIP_VARS)
         for col in EXTREME_VARS:
             for lag in LAG_MONTHS:
-                extreme_df[f"{col}_lag{lag}"] = (
-                    extreme_df.groupby("facility")[col].shift(lag)
-                )
-        out_extreme = os.path.join(
-            OUTPUT_DIR,
-            f"wbgt_extreme_indices_facility_{model_id}_{WBGT_SCENARIO}.csv",
-        )
+                extreme_df[f"{col}_lag{lag}"] = extreme_df.groupby("facility")[col].shift(lag)
+        out_extreme = os.path.join(OUTPUT_DIR, f"wbgt_extreme_indices_facility_{model_id}_{WBGT_SCENARIO}.csv")
         extreme_df.to_csv(out_extreme, index=False)
         print(f"  EXTREME {extreme_df['facility'].nunique()} facilities x "
               f"{extreme_df['date'].nunique()} months -> {Path(out_extreme).name}")
@@ -355,22 +303,6 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
             out_tlo = TLO_RF_DIR / f"ResourceFile_WBGT_Exposure_{model_id}_{WBGT_SCENARIO}.csv"
             slim.round(3).to_csv(out_tlo, index=False)
             print(f"  TLO     {len(slim):,} rows -> {out_tlo.name}")
-        if model_id in TLO_MODELS:
-            slim = extreme_df.loc[extreme_df["date"].dt.year.between(*TLO_YEARS), TLO_COLS]
-            slim.round(3).to_csv(TLO_RF_DIR / f"ResourceFile_WBGT_Exposure_{model_id}_{WBGT_SCENARIO}.csv", index=False)
-        # Add lags per facility for the extreme indices
-        for col in EXTREME_VARS:
-            for lag in LAG_MONTHS:
-                extreme_df[f"{col}_lag{lag}"] = (
-                    extreme_df.groupby("facility")[col].shift(lag)
-                )
-        out_extreme = os.path.join(
-            OUTPUT_DIR,
-            f"wbgt_extreme_indices_facility_{model_id}_{WBGT_SCENARIO}.csv",
-        )
-        extreme_df.to_csv(out_extreme, index=False)
-        print(f"  EXTREME {extreme_df['facility'].nunique()} facilities x "
-              f"{extreme_df['date'].nunique()} months -> {Path(out_extreme).name}")
 
 # ---------------------------------------------------------------------------
 # Covariate table (once)

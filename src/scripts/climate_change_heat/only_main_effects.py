@@ -127,7 +127,8 @@ HARD_CEILINGS = { # based on visual inspection of data
     "vmmc_first_visits": 7000,
 }
 # --- for saving model design and coefficients ---
-TLO_RESOURCE_DIR = "/Users/rachelmurray-watson/Desktop/tlo_wbgt_resources"
+# script lives in TLOmodel/src/scripts/<folder>/, so parents[3] is the TLOmodel root
+TLO_RESOURCE_DIR = str(Path(__file__).resolve().parents[3] / "resources" / "ResourceFile_WeatherDisruption")
 os.makedirs(TLO_RESOURCE_DIR, exist_ok=True)
 
 # --- Only-deficits toggle --------------------------------------------------
@@ -271,6 +272,7 @@ PROJECT = True
 PROJECT_HOLD_YEAR = True
 SSP_SCENARIOS = ["ssp126", "ssp245", "ssp585"]
 WBGT_MODELS = ["lowest", "median", "highest"]
+TIER_TO_MODEL = {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "CanESM5"}  # as in weather_disruptions.py
 min_year_projection = 2025
 max_year_projection = 2041
 
@@ -1942,7 +1944,8 @@ if __name__ == "__main__":
             WBGT_PROJ_FILE_TPL = "wbgt_monthly_mean_facility_{tier}_{ssp}.csv"  # Contains precip column
 
         elif WBGT_VAR == "wbgt5x_day":
-            WBGT_PROJ_FILE_TPL = "wbgt_extreme_indices_facility_{tier}_{ssp}.csv" # Contains precip column
+            PROJECTION_DIR = TLO_RESOURCE_DIR  # same exposure files TLO reads
+            WBGT_PROJ_FILE_TPL = "ResourceFile_WBGT_Exposure_{tier}_{ssp}.csv"  # contains precip_month
         else:
             raise ValueError(f"Unknown WBGT_VAR for projection: {WBGT_VAR}")
 
@@ -1965,7 +1968,7 @@ if __name__ == "__main__":
             )
 
         def _load_future_climate(ssp, tier):
-            wbgt_path = os.path.join(PROJECTION_DIR, WBGT_PROJ_FILE_TPL.format(ssp=ssp, tier=tier))
+            wbgt_path = os.path.join(PROJECTION_DIR, WBGT_PROJ_FILE_TPL.format(ssp=ssp, tier=TIER_TO_MODEL[tier]))
             if not os.path.exists(wbgt_path):
                 return None, [wbgt_path]
 
@@ -1980,15 +1983,18 @@ if __name__ == "__main__":
             if WBGT_VAR not in clim.columns:
                 raise KeyError(f"{wbgt_path}: {WBGT_VAR!r} missing (have {list(clim.columns)})")
 
-            # Drop pre-computed lags (we rebuild below) and unrelated indices/tags
+            # Drop unrelated indices/tags; keep WBGT_VAR and its lag columns
+            lag_cols_raw = [f"{WBGT_VAR}_lag{k}" for k in LAG_MONTHS]
             drop = [c for c in clim.columns
-                    if (c.startswith(("wbgtx_", "wbgt5x_")) and c != WBGT_VAR) or c == "model"]
+                    if (c.startswith(("wbgtx_", "wbgt5x_")) and c != WBGT_VAR and c not in lag_cols_raw)
+                    or c == "model"]
             if drop:
                 clim = clim.drop(columns=drop)
 
             clim = clim.sort_values(["facility", "date"]).reset_index(drop=True)
-            for k in LAG_MONTHS:
-                clim[f"{WBGT_VAR}_lag{k}"] = clim.groupby("facility")[WBGT_VAR].shift(k)
+            for k, lag_col in zip(LAG_MONTHS, lag_cols_raw):
+                if lag_col not in clim.columns:  # use the file's lag if present (same as TLO)
+                    clim[lag_col] = clim.groupby("facility")[WBGT_VAR].shift(k)
             clim = clim[clim["date"].dt.year.between(min_year_projection, max_year_projection)].copy()
             clim["year"] = clim["date"].dt.year
             clim["month"] = clim["date"].dt.month
@@ -2129,6 +2135,9 @@ if __name__ == "__main__":
                             "date",
                             WBGT_VAR,
                             PRECIP_COL,
+                            *[f"{WBGT_VAR}_lag{k}" for k in LAG_MONTHS],
+                            ZONE_COL,
+                            *([c for c, _ in INTERACT_COLS] if INTERACT_TYPE else []),
                             "mu_a",
                             "mu_b",
                             "Disruption",
