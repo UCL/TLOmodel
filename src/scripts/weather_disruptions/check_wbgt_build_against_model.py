@@ -32,6 +32,13 @@ for service, indicator in SERVICES.items():
         wbgt_service_indicators={service: indicator},
     )
     wd.read_parameters(Path("resources"))
+    wd.read_parameters(Path("resources"))
+    wd.parameters["wbgt_exposure_data"] = pd.read_csv(   # same climate input the fit's projections used
+        f"/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices/"
+        f"wbgt_extreme_indices_facility_{TIER}_{SSP}.csv",
+        parse_dates=["date"],
+    )
+    wd.build_disruption_probabilities()
     wd.build_disruption_probabilities()
     t = wd.parameters["projected_weather_disruptions"]
     t = t[t["service"] == service]
@@ -61,6 +68,23 @@ for service, indicator in SERVICES.items():
             differ = both[both[fit_col].astype(str) != both[tlo_col].astype(str)]
             print(f"{fit_col} vs {tlo_col}: {len(differ)} of {len(both)} facilities differ")
             print(differ.head())
+    # 2. which facility-level input differs? (TLO characteristics vs the registry the fit used)
+    info = pd.read_csv("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices/"
+                       "facility_info_projection.csv", index_col=0).T
+    f = (spread[["mean"]].rename(columns={"mean": "log_ratio"})
+         .join(chars[["zone", "urban_rural", "ownership", "altitude", "min_distance_to_clinic"]])
+         .join(info[["Zonename", "Resid", "A105", "A109__Altitude", "distance_nearest_clinic"]]))
+
+    for tlo_col, fit_col in [("zone", "Zonename"), ("urban_rural", "Resid"), ("ownership", "A105")]:
+        n = (f[tlo_col].astype(str) != f[fit_col].astype(str)).sum()
+        print(f"{tlo_col} vs {fit_col}: {n} of {len(f)} facilities differ")
+    for tlo_col, fit_col in [("altitude", "A109__Altitude"), ("min_distance_to_clinic", "distance_nearest_clinic")]:
+        x_t = pd.to_numeric(f[tlo_col], errors="coerce")
+        x_f = pd.to_numeric(f[fit_col], errors="coerce")
+        print(f"{tlo_col} vs {fit_col}: median |diff| {(x_t - x_f).abs().median():.4g}, "
+              f"median ratio {(x_t / x_f).median():.4g}")
+
+    print(f.loc[["Chinyama Health Centre"]].T)   # worst facility, side by side
 
     # 3. precipitation inputs
     exp_ = wd.parameters["wbgt_exposure_data"].assign(
