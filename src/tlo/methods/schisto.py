@@ -147,10 +147,6 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         'MDA_coverage_historical': Parameter(Types.DATA_FRAME,
                                              'Probability of getting PZQ in the MDA for PSAC, SAC and Adults '
                                              'in historic rounds'),
-        'odds_ratio_health_seeking_children_schisto_low': Parameter(
-            Types.REAL, 'Odds ratio for health seeking in children with schisto low symptoms'),
-        'odds_ratio_health_seeking_adults_schisto_low': Parameter(
-            Types.REAL, 'Odds ratio for health seeking in adults with schisto low symptoms'),
         'odds_ratio_health_seeking_schisto_heavy': Parameter(
             Types.REAL, 'Care-seeking odds ratio for heavy Schisto symptoms in children and adults'),
         'prob_referral_for_schisto_testing': Parameter(
@@ -400,17 +396,6 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
             disability_weights_for_each_person_with_symptoms, fill_value=0.0
         )
 
-    def report_summary_stats(self):
-        """Returns disease numbers by sex, age, species, and infection status."""
-        return {
-            f'number_with_any_infection_with_{spec_name}': get_counts_by_sex_and_age_group(
-                self.sim.population.props,
-                property=spec_obj.infection_status_property,
-                targets=('Low-infection', 'High-infection')
-            )
-            for spec_name, spec_obj in self.species.items()
-        }
-
     def do_effect_of_treatment(self, person_id: Union[int, Sequence[int]], mda=False) -> None:
         """Do the effects of a treatment administered to a person or persons. This can be called for a person who is
         infected and receiving treatment following a diagnosis, or for a person who is receiving treatment as part of a
@@ -513,8 +498,6 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
             'daly_weight_heavy_s_mansoni',
             'daly_weight_moderate_s_haematobium',
             'daly_weight_heavy_s_haematobium',
-            'odds_ratio_health_seeking_children_schisto_low',
-            'odds_ratio_health_seeking_adults_schisto_low',
             'odds_ratio_health_seeking_schisto_heavy',
             'prob_referral_for_schisto_testing',
             'minimum_days_between_treatment_and_retesting',
@@ -640,14 +623,14 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         p = self.parameters
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='schisto_low',
-                    odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='ss_sm_moderate',
-            odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
@@ -658,8 +641,8 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
 
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='ss_sh_moderate',
-            odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
