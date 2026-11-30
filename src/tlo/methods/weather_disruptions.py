@@ -49,14 +49,13 @@ WBGT_CHARACTERISTIC_COLUMNS = {
     "A105": "ownership",
     "Resid": "urban_rural",
     "A109__Altitude": "altitude",
-    "distance_nearest_clinic": "min_distance_to_clinic",
+    "distance_nearest_clinic": "distance_nearest_clinic",
 }
-TIER_TO_MODEL = {
-    "lowest": "MPI-ESM1-2-HR",
-    "median": "MIROC6",
-    "mean": "MIROC6",
-    "highest": "CanESM5",
-}
+TIER_TO_MODEL = {  # tier -> CMIP6 model, per SSP, as in the old wbgt_extreme_indices_facility_{tier}_{ssp}.csv
+    "ssp126": {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "ACCESS-CM2"},
+    "ssp245": {"lowest": "MPI-ESM1-2-HR", "median": "ACCESS-CM2", "highest": "ACCESS-ESM1-5"},
+    "ssp585": {"lowest": "MPI-ESM1-2-HR", "median": "MIROC6", "highest": "ACCESS-CM2"},
+}  # same as in the fitting script
 
 
 def _safe_name(s):
@@ -392,7 +391,12 @@ class WeatherDisruptions(Module):
             files="ResourceFile_Facility_Characteristics.csv"
         )
 
-        model_id = TIER_TO_MODEL.get(tier, tier)
+        if tier not in ("lowest", "median", "highest"):
+            raise ValueError(
+                f"climate_model_ensemble_model={tier!r} is not available for weather_event='wbgt': WBGT has no "
+                f"ensemble-mean exposure. Set climate_model_ensemble_model explicitly to 'lowest', 'median' or 'highest'."
+            )
+        model_id = TIER_TO_MODEL[ssp][tier]
         exposure_path = rf_dir / f"ResourceFile_WBGT_Exposure_{model_id}_{ssp}.csv"
         if not exposure_path.exists():
             raise FileNotFoundError(
@@ -556,7 +560,7 @@ class WeatherDisruptions(Module):
         facility_chars = p["facility_characteristics"].copy()
         facility_chars.index = [
             'zone', 'urban_rural', 'district', 'ownership', 'altitude',
-            'facility_type', 'Latitude', 'Longitude', 'min_distance_to_clinic'
+            'facility_type', 'Latitude', 'Longitude', 'min_distance_to_clinic', 'distance_nearest_clinic'
         ]
         facility_chars = facility_chars.T
 
@@ -693,7 +697,8 @@ class WeatherDisruptions(Module):
         # add each facility's characteristics to the exposure rows
         chars = p["facility_characteristics"].copy()
         chars.index = ['zone', 'urban_rural', 'district', 'ownership', 'altitude',
-                       'facility_type', 'Latitude', 'Longitude', 'min_distance_to_clinic']
+                       'facility_type', 'Latitude', 'Longitude', 'min_distance_to_clinic',
+                       'distance_nearest_clinic']
         chars = chars.T
         missing = [f for f in exposure["facility"].unique() if f not in chars.index]
         if missing:

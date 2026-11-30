@@ -33,11 +33,6 @@ for service, indicator in SERVICES.items():
     )
     wd.read_parameters(Path("resources"))
     wd.read_parameters(Path("resources"))
-    wd.parameters["wbgt_exposure_data"] = pd.read_csv(   # same climate input the fit's projections used
-        f"/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices/"
-        f"wbgt_extreme_indices_facility_{TIER}_{SSP}.csv",
-        parse_dates=["date"],
-    )
     wd.build_disruption_probabilities()
     wd.build_disruption_probabilities()
     t = wd.parameters["projected_weather_disruptions"]
@@ -62,23 +57,25 @@ for service, indicator in SERVICES.items():
     print("row labels in TLO file:", list(chars.columns))
     fac = cmp.drop_duplicates("RealFacility_ID").set_index("RealFacility_ID")
     for fit_col, tlo_col in {"A105": "ownership", "Resid": "urban_rural",
-                             "A109__Altitude": "altitude", "distance_nearest_clinic": "min_distance_to_clinic"}.items():
+                             "A109__Altitude": "altitude", "distance_nearest_clinic": "distance_nearest_clinic"}.items():
         if fit_col in fac.columns:
-            both = fac[[fit_col]].join(chars[tlo_col])
-            differ = both[both[fit_col].astype(str) != both[tlo_col].astype(str)]
+            both = fac[[fit_col]].join(chars[tlo_col].rename("tlo"))
+            differ = both[both[fit_col].astype(str) != both["tlo"].astype(str)]
             print(f"{fit_col} vs {tlo_col}: {len(differ)} of {len(both)} facilities differ")
             print(differ.head())
-    # 2. which facility-level input differs? (TLO characteristics vs the registry the fit used)
-    info = pd.read_csv("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices/"
-                       "facility_info_projection.csv", index_col=0).T
+    # 2. which facility-level input differs? (TLO characteristics vs the regression panel the fit used)
+    info = pd.read_csv(f"/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices/"
+                       f"regression_panel_{indicator}.csv",
+                       usecols=["facility", "Zonename", "Resid", "A105", "A109__Altitude", "distance_nearest_clinic"],
+                       dtype={"facility": str}).drop_duplicates("facility").set_index("facility")
     f = (spread[["mean"]].rename(columns={"mean": "log_ratio"})
-         .join(chars[["zone", "urban_rural", "ownership", "altitude", "min_distance_to_clinic"]])
-         .join(info[["Zonename", "Resid", "A105", "A109__Altitude", "distance_nearest_clinic"]]))
+         .join(chars[["zone", "urban_rural", "ownership", "altitude", "distance_nearest_clinic"]])
+         .join(info[["Zonename", "Resid", "A105", "A109__Altitude", "distance_nearest_clinic"]], rsuffix="_fit"))
 
     for tlo_col, fit_col in [("zone", "Zonename"), ("urban_rural", "Resid"), ("ownership", "A105")]:
         n = (f[tlo_col].astype(str) != f[fit_col].astype(str)).sum()
         print(f"{tlo_col} vs {fit_col}: {n} of {len(f)} facilities differ")
-    for tlo_col, fit_col in [("altitude", "A109__Altitude"), ("min_distance_to_clinic", "distance_nearest_clinic")]:
+    for tlo_col, fit_col in [("altitude", "A109__Altitude"), ("distance_nearest_clinic", "distance_nearest_clinic_fit")]:
         x_t = pd.to_numeric(f[tlo_col], errors="coerce")
         x_f = pd.to_numeric(f[fit_col], errors="coerce")
         print(f"{tlo_col} vs {fit_col}: median |diff| {(x_t - x_f).abs().median():.4g}, "
