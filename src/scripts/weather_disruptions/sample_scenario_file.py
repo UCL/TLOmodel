@@ -32,15 +32,15 @@ class ClimateDisruptionScenario(BaseScenario):
         super().__init__()
         self.seed = 0
         self.start_date = Date(2010, 1, 1)
-        self.end_date = Date(2041, 1, 1)
-        self.pop_size = 1000
+        self.end_date = Date(2028, 1, 1)      # 2 years of disruption is enough to test
+        self.pop_size = 5000                   # more HSIs per facility-month
         self.runs_per_draw = 1
         self._parameter_grid = baseline_params
-        self.number_of_draws = 1  # len(self._parameter_grid)
+        self.number_of_draws = 1
 
     def log_configuration(self):
         return {
-            "filename": "climate_disruption_scenario",
+            "filename": "climate_disruption_scenario_wbgt_test",
             "directory": "./outputs",
             "custom_levels": {
                 "*": logging.WARNING,
@@ -48,8 +48,11 @@ class ClimateDisruptionScenario(BaseScenario):
                 "tlo.methods.demography.detail": logging.WARNING,
                 "tlo.methods.healthburden": logging.INFO,
                 "tlo.methods.healthsystem.summary": logging.INFO,
+                "tlo.methods.weather_disruptions": logging.INFO,
                 "tlo.methods.weather_disruptions.summary": logging.INFO,
                 "tlo.methods.population": logging.INFO,
+                "tlo.methods.weather_disruptions": logging.INFO,
+                "tlo.methods.weather_disruptions.summary": logging.INFO,
             },
         }
 
@@ -60,13 +63,12 @@ class ClimateDisruptionScenario(BaseScenario):
                 climate_ssp="ssp245",
                 climate_model_ensemble_model="median",
                 services_affected_precip="all",
-                year_effective_climate_disruptions=2025,
+                year_effective_climate_disruptions=2026,   # 2025 is silently raised to 2026 anyway
+                detailed_disruption_logging=True,           # per-event p, mu_baseline, mu_wbgt, WBGT value
+                scale_factor_prob_disruption=1000,          # stress test: any p > 0 becomes 1
+                # default_disruption_service="all",         # optional: make every HSI eligible
             )
         ]
-
-    def draw_parameters(self, draw_number, rng):
-        return self._parameter_grid  # [draw_number]
-
 
 if __name__ == "__main__":
     from tlo.cli import scenario_run
