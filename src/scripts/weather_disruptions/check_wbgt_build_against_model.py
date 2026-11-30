@@ -81,7 +81,7 @@ for service, indicator in SERVICES.items():
         print(f"{tlo_col} vs {fit_col}: median |diff| {(x_t - x_f).abs().median():.4g}, "
               f"median ratio {(x_t / x_f).median():.4g}")
 
-    print(f.loc[["Chinyama Health Centre"]].T)   # worst facility, side by side
+    print(f.loc[[f["log_ratio"].abs().idxmax()]].T)   # worst facility, side by side
 
     # 3. precipitation inputs
     exp_ = wd.parameters["wbgt_exposure_data"].assign(
