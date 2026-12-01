@@ -275,8 +275,8 @@ class Demography(Module):
         # Map each TLO facility level to the facility types it encompasses
         facility_levels_types = {
             "level_0": ["Health Post"],
-            "level_1a": ["Dispensary", "Clinic"],
-            "level_1b": ["Health Centre", "Rural/Community Hospital"],
+            "level_1a": ["Dispensary", "Clinic", "Health Centre", "Maternity"],
+            "level_1b": ["Rural/Community Hospital"],
             "level_2": ["District Hospital"],
             "level_3": ["Central Hospital"],
         }
