@@ -1,9 +1,9 @@
 """
-run_weather_disruptions_analysis.py
+local_run_analysis.py
 
 A single-run simulation script for the WeatherDisruptions module.
 Usage:
-    python run_weather_disruptions_analysis.py
+    python local_run_analysis.py
 """
 
 from pathlib import Path
@@ -15,6 +15,7 @@ import pandas as pd
 
 from tlo import Date, Simulation, logging
 from tlo.analysis.utils import parse_log_file
+from tlo.methods import weather_disruptions
 from tlo.methods.fullmodel import fullmodel
 
 #  CONFIGURATION
@@ -38,6 +39,9 @@ start_date = Date(2010, 1, 1)
 end_date = Date(2030, 1, 1)
 pop_size = 5_000
 
+climate_ssp = "ssp245"
+ensemble = "median"
+
 resourcefilepath = Path("./resources")
 
 #  COLOURS
@@ -51,24 +55,25 @@ COLOUR_RATE = "#5b3f8c"
 
 sim = Simulation(start_date=start_date, seed=seed, log_config=log_config, resourcefilepath=resourcefilepath)
 
+# WeatherDisruptions is not part of fullmodel(), so module_kwargs for it are ignored.
+# Register it explicitly instead.
 sim.register(
-    *fullmodel(
-        module_kwargs={
-            "WeatherDisruptions": {
-                "climate_ssp": "ssp245",
-                "climate_model_ensemble_model": "mean",
-                "year_effective_climate_disruptions": 2025,
-                "services_affected_precip": "all",
-                "scale_factor_prob_disruption": 10.0,
-                "delay_in_seeking_care_weather": 28.0,
-                "scale_factor_reseeking_healthcare_post_disruption": 1.0,
-                "scale_factor_appointment_urgency": 1.0,
-                "scale_factor_severity_disruption_and_delay": 1.0,
-                "prop_supply_side_disruptions": 0.5,
-            }
-        }
-    )
+    *fullmodel(),
+    weather_disruptions.WeatherDisruptions(
+        weather_event="wbgt",
+        climate_ssp=climate_ssp,
+        climate_model_ensemble_model=ensemble,
+        year_effective_climate_disruptions=2026,  # 2025 is raised to 2026 by the module anyway
+        services_affected_precip="all",
+        scale_factor_prob_disruption=10.0,
+        delay_in_seeking_care_weather=28.0,
+        scale_factor_reseeking_healthcare_post_disruption=1.0,
+        scale_factor_appointment_urgency=1.0,
+        scale_factor_severity_disruption_and_delay=1.0,
+        prop_supply_side_disruptions=0.5,
+    ),
 )
+assert "WeatherDisruptions" in sim.modules, "WeatherDisruptions was not registered"
 
 sim.make_initial_population(n=pop_size)
 sim.simulate(end_date=end_date)
@@ -76,32 +81,27 @@ sim.simulate(end_date=end_date)
 #  PARSE LOGS
 
 log_df = parse_log_file(sim.log_filepath)
+summary_logs = log_df["tlo.methods.weather_disruptions.summary"]
 
 # Monthly summary from the WeatherDisruptions logger
-monthly = log_df["tlo.methods.weather_disruptions.summary"]["weather_disruptions_monthly"].copy()
+monthly = summary_logs["weather_disruptions_monthly"].copy()
+print("Monthly log columns:", list(monthly.columns))
 monthly["date"] = pd.to_datetime(monthly["date"])
 monthly = monthly.sort_values("date").set_index("date")
 
 # Individual event logs (one row per disrupted HSI)
-delayed_events = log_df["tlo.methods.weather_disruptions.summary"].get(
-    "Weather_delayed_HSI_Event_full_info", pd.DataFrame()
-)
-cancelled_events = log_df["tlo.methods.weather_disruptions.summary"].get(
-    "Weather_cancelled_HSI_Event_full_info", pd.DataFrame()
-)
+delayed_events = summary_logs.get("Weather_delayed_HSI_Event_full_info", pd.DataFrame())
+cancelled_events = summary_logs.get("Weather_cancelled_HSI_Event_full_info", pd.DataFrame())
 
 #  DERIVED QUANTITIES
 
 monthly["total_disrupted"] = monthly["cancelled"] + monthly["delayed"]
 monthly["disruption_rate"] = (monthly["total_disrupted"] / monthly["hsi_checked"]).clip(upper=1.0)
 
-cumulative_cancelled = monthly["cancelled"].cumsum()
-cumulative_delayed = monthly["delayed"].cumsum()
-cumulative_total = monthly["total_disrupted"].cumsum()
-
 # Annual rollup
 annual = monthly.resample("YE").agg(
     hsi_total=("hsi_total", "sum"),
+    hsi_checked=("hsi_checked", "sum"),
     cancelled=("cancelled", "sum"),
     delayed=("delayed", "sum"),
     total_disrupted=("total_disrupted", "sum"),
@@ -143,7 +143,7 @@ plt.setp(ax1.xaxis.get_majorticklabels(), rotation=45, ha="right")
 ax1.set_xlabel("Month", fontsize=11, fontweight="bold")
 ax1.set_ylabel("Number of HSIs disrupted", fontsize=11, fontweight="bold")
 ax1.set_title(
-    f"Monthly weather-disrupted HSIs — SSP2-4.5 mean (n={pop_size:,})",
+    f"Monthly weather-disrupted HSIs — {climate_ssp} {ensemble} (n={pop_size:,})",
     fontsize=12, fontweight="bold",
 )
 ax1.set_ylim(bottom=0)
@@ -168,13 +168,8 @@ plt.setp(ax2.xaxis.get_majorticklabels(), rotation=45, ha="right")
 ax2.set_xlabel("Month", fontsize=11, fontweight="bold")
 ax2.set_ylabel("% HSIs disrupted", fontsize=11, fontweight="bold", color=COLOUR_RATE)
 ax2.set_ylim(bottom=0)
-ax2.set_title(
-    "Monthly disruption rate and total HSI volume",
-    fontsize=12, fontweight="bold",
-)
-
-lines_2, labels_2 = ax2.get_legend_handles_labels()
-ax2.legend(lines_2, labels_2, fontsize=10, framealpha=0.9)
+ax2.set_title("Monthly disruption rate", fontsize=12, fontweight="bold")
+ax2.legend(fontsize=10, framealpha=0.9)
 
 fig2.tight_layout()
 fig2.savefig("./outputs/weather_disruptions_monthly_rate.png", dpi=300, bbox_inches="tight")
@@ -199,10 +194,7 @@ ax3a.set_xticklabels(years, rotation=45, ha="right")
 ax3a.set_xlabel("Year", fontsize=11, fontweight="bold")
 ax3a.set_ylabel("Number of HSIs disrupted", fontsize=11, fontweight="bold")
 ax3b.set_ylabel("% HSIs disrupted", fontsize=11, fontweight="bold", color=COLOUR_RATE)
-ax3a.set_title(
-    "Annual weather-disrupted HSIs and disruption rate",
-    fontsize=12, fontweight="bold",
-)
+ax3a.set_title("Annual weather-disrupted HSIs and disruption rate", fontsize=12, fontweight="bold")
 
 lines_a, labels_a = ax3a.get_legend_handles_labels()
 lines_b, labels_b = ax3b.get_legend_handles_labels()
@@ -244,9 +236,7 @@ if not top_types.empty:
     plt.show()
     plt.close(fig4)
 
-# ─────────────────────────────────────────────────────────────────────────────
 #  PRINTED SUMMARY
-# ─────────────────────────────────────────────────────────────────────────────
 
 total_cancelled = int(monthly["cancelled"].sum())
 total_delayed = int(monthly["delayed"].sum())
@@ -256,17 +246,21 @@ mean_monthly_rate = monthly["disruption_rate"].mean() * 100
 peak_month = monthly["disruption_rate"].idxmax()
 peak_rate = monthly["disruption_rate"].max() * 100
 
+# avoid dividing by zero if nothing was disrupted
+pct_cancelled = total_cancelled / total_disrupted * 100 if total_disrupted else 0.0
+pct_delayed = total_delayed / total_disrupted * 100 if total_disrupted else 0.0
+
 print("\n" + "=" * 60)
 print("  WEATHER DISRUPTIONS — SIMULATION SUMMARY")
 print("=" * 60)
-print("  Period            : {start_date} → {end_date}")
-print("  Population size   : {pop_size:,}")
-print("  SSP / model       : ssp245 / mean")
+print(f"  Period            : {start_date} → {end_date}")
+print(f"  Population size   : {pop_size:,}")
+print(f"  SSP / model       : {climate_ssp} / {ensemble}")
 print("-" * 60)
-print("Total HSIs seen   : {total_hsi_seen:,}")
-print("  Total disrupted   : {total_disrupted:,}")
-print("    Cancelled       : {total_cancelled:,}  ({total_cancelled / total_disrupted * 100:.1f}%)")
-print("    Delayed         : {total_delayed:,}  ({total_delayed / total_disrupted * 100:.1f}%)")
-print("  Mean monthly rate : {mean_monthly_rate:.2f}%")
-print("  Peak month        : {peak_month.strftime('%Y-%m')}  ({peak_rate:.2f}%)")
+print(f"  Total HSIs seen   : {total_hsi_seen:,}")
+print(f"  Total disrupted   : {total_disrupted:,}")
+print(f"    Cancelled       : {total_cancelled:,}  ({pct_cancelled:.1f}%)")
+print(f"    Delayed         : {total_delayed:,}  ({pct_delayed:.1f}%)")
+print(f"  Mean monthly rate : {mean_monthly_rate:.2f}%")
+print(f"  Peak month        : {peak_month.strftime('%Y-%m')}  ({peak_rate:.2f}%)")
 print("=" * 60)
