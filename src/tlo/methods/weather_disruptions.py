@@ -515,6 +515,8 @@ class WeatherDisruptions(Module):
             self._rows[(facility, service)] = group.index.values
         self._disruption = t["disruption"].values
         self._facilities_in_table = set(t["RealFacility_ID"])
+        self._p_ref = {s: np.average(p, weights=p) for s, p in t.groupby("service")["disruption"] if p.sum() > 0}
+        logger.info(key="weather_delay_p_ref", data=self._p_ref)
 
     def _get_row(self, facility_id, year: int, month: int, service: str) -> int:
         """Row of the disruption table for this facility, month and service."""
@@ -910,12 +912,13 @@ class WeatherDisruptions(Module):
 
         if self.rng.binomial(1, prob_disruption) == 0:
             return False, False
-
+        severity = self._disruption[self._get_row(facility_used, year, month, service)] / self._p_ref[service]
         event_detail = self._get_event_detail(facility_used, year, month, service)
 
         is_supply_side = self._handle_disruption(
             hsi_event_item=hsi_event_item,
             prob_disruption=prob_disruption,
+            severity=severity,
             current_date=current_date,
             facility_id=str(facility_used),
             district=str(district),
@@ -950,6 +953,7 @@ class WeatherDisruptions(Module):
         self,
         hsi_event_item: HSIEventQueueItem,
         prob_disruption: float,
+        severity: float,
         current_date: Date,
         facility_id: str,
         district: str,
@@ -986,7 +990,7 @@ class WeatherDisruptions(Module):
         will_reschedule = self._determine_rescheduling(hsi_event_item)  # individual decides to go back
 
         new_topen = current_date + DateOffset(
-            days=self._calculate_base_delay(hsi_event_item, prob_disruption, current_date)
+            days=self._calculate_base_delay(hsi_event_item, severity)
         )
         window_days = (hsi_event_item.tclose - hsi_event_item.topen).days
         new_tclose = new_topen + DateOffset(days=window_days)
@@ -1061,11 +1065,11 @@ class WeatherDisruptions(Module):
         )
         return self.rng.random() < will_seek_care_prob
 
-    def _calculate_base_delay(self, hsi_event_item, prob_disruption, current_date) -> int:
-        """Days of delay before re-seeking care (at least 1 day)."""
+    def _calculate_base_delay(self, hsi_event_item, severity: float) -> int:
+        """Days of delay before re-seeking care (at least 1 day). severity = unscaled p / p_ref."""
         base_delay = int(
             max(self.parameters["scale_factor_appointment_urgency"] * hsi_event_item.priority, 1)
-            * prob_disruption
+            * severity
             * self.parameters["scale_factor_severity_disruption_and_delay"]
             * self.parameters["delay_in_seeking_care_weather"]
         )
