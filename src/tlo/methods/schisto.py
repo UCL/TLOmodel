@@ -7,10 +7,7 @@ import numpy as np
 import pandas as pd
 
 from tlo import Date, DateOffset, Module, Parameter, Property, Types, logging
-from tlo.analysis.utils import (
-    flatten_multi_index_series_into_dict_for_logging,
-    get_counts_by_sex_and_age_group,
-)
+from tlo.analysis.utils import flatten_multi_index_series_into_dict_for_logging, get_counts_by_sex_and_age_group
 from tlo.events import Event, IndividualScopeEventMixin, PopulationScopeEventMixin, RegularEvent
 from tlo.methods import Metadata
 from tlo.methods.causes import Cause
@@ -59,12 +56,16 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
     module_prefix = 'ss'
 
     PROPERTIES = {
-        f'{module_prefix}_MDA_treatment_counter': Property(Types.INT,
+        'ss_diagnostic_pathway_pending': Property(Types.BOOL, 'Schisto testing or treatment is pending'),
+        'ss_date_last_pzq_treatment': Property(Types.DATE, 'Date of last actual praziquantel treatment including MDA'),
+        'ss_MDA_treatment_counter': Property(Types.INT,
                                                            'Counter for number of MDA treatments received '
                                                            'in logging interval')
     }
 
     PARAMETERS = {
+        'minimum_days_between_treatment_and_retesting': Parameter(
+            Types.INT, 'Minimum days after actual praziquantel treatment including MDA before testing again'),
         # these values do not vary between species
         'delay_till_hsi_a_repeated': Parameter(Types.REAL,
                                                'Time till seeking healthcare again after not being sent to '
@@ -143,10 +144,10 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         'MDA_coverage_historical': Parameter(Types.DATA_FRAME,
                                              'Probability of getting PZQ in the MDA for PSAC, SAC and Adults '
                                              'in historic rounds'),
-        'odds_ratio_health_seeking_children_schisto_low': Parameter(
-            Types.REAL, 'Odds ratio for health seeking in children with schisto low symptoms'),
-        'odds_ratio_health_seeking_adults_schisto_low': Parameter(
-            Types.REAL, 'Odds ratio for health seeking in adults with schisto low symptoms'),
+        'odds_ratio_health_seeking_schisto_heavy': Parameter(
+            Types.REAL, 'Care-seeking odds ratio for heavy Schisto symptoms in children and adults'),
+        'prob_referral_for_schisto_testing': Parameter(
+            Types.REAL, 'Probability of testing referral per generic appointment with heavy Schisto symptoms'),
         'single_district_calibration_number': Parameter(Types.INT,
                                                        'District number for single district calibration runs'),
         'single_district_calibration_name': Parameter(Types.STRING,
@@ -245,6 +246,10 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         for _spec in self.species.values():
             self.parameters.update(_spec.load_parameters_from_workbook(workbook))
 
+        assert 0.0 <= self.parameters['prob_referral_for_schisto_testing'] <= 1.0
+        assert self.parameters['odds_ratio_health_seeking_schisto_heavy'] >= 0.0
+        assert self.parameters['minimum_days_between_treatment_and_retesting'] >= 0
+
         # Register symptoms
         self._register_symptoms()
 
@@ -272,7 +277,9 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
 
         df = population.props
         p = self.parameters
-        df.loc[df.is_alive, f'{self.module_prefix}_MDA_treatment_counter'] = 0
+        df.loc[df.is_alive, 'ss_MDA_treatment_counter'] = 0
+        df.loc[df.is_alive, 'ss_diagnostic_pathway_pending'] = False
+        df.loc[df.is_alive, 'ss_date_last_pzq_treatment'] = pd.NaT
 
         # reset all to one district if doing calibration or test runs
         # choose district based on parameter (in Malawi, default Zomba district 19) as it has ~10% prev of both species
@@ -342,7 +349,9 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         :param child_id: the new child
         """
         df = self.sim.population.props
-        df.at[child_id, f'{self.module_prefix}_MDA_treatment_counter'] = 0
+        df.at[child_id, 'ss_diagnostic_pathway_pending'] = False
+        df.at[child_id, 'ss_date_last_pzq_treatment'] = pd.NaT
+        df.at[child_id, 'ss_MDA_treatment_counter'] = 0
 
         # WASH in action, update property li_unimproved_sanitation=False for all new births
         if (self.parameters['scaleup_WASH'] == 'scaleup') and (
@@ -383,7 +392,7 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         return pd.Series(index=df.index[df.is_alive], data=0.0).add(
             disability_weights_for_each_person_with_symptoms, fill_value=0.0
         )
-
+        
     def report_summary_stats(self):
         """Returns disease numbers by sex, age, species, and infection status."""
         return {
@@ -394,6 +403,7 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
             )
             for spec_name, spec_obj in self.species.items()
         }
+
 
     def do_effect_of_treatment(self, person_id: Union[int, Sequence[int]], mda=False) -> None:
         """Do the effects of a treatment administered to a person or persons. This can be called for a person who is
@@ -407,6 +417,9 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         # Ensure person_id is treated as an iterable (e.g., list) even if it's a single integer
         if isinstance(person_id, int):
             person_id = [person_id]
+
+        # Record actual drug provision, whether through routine care or MDA.
+        df.loc[person_id, 'ss_date_last_pzq_treatment'] = self.sim.date
 
         # Record the treatment
         if mda:
@@ -494,8 +507,9 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
             'daly_weight_heavy_s_mansoni',
             'daly_weight_moderate_s_haematobium',
             'daly_weight_heavy_s_haematobium',
-            'odds_ratio_health_seeking_children_schisto_low',
-            'odds_ratio_health_seeking_adults_schisto_low',
+            'odds_ratio_health_seeking_schisto_heavy',
+            'prob_referral_for_schisto_testing',
+            'minimum_days_between_treatment_and_retesting',
             'kato_katz_sensitivity_lowWB',
             'kato_katz_specificity_lowWB',
             'urine_filtration_sensitivity_noneWB',
@@ -618,27 +632,33 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         p = self.parameters
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='schisto_low',
-                    odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='ss_sm_moderate',
-            odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
-            Symptom(name='ss_sm_heavy'))
+            Symptom(
+                name='ss_sm_heavy',
+                odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_schisto_heavy'],
+                odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_schisto_heavy']))
 
         self.sim.modules['SymptomManager'].register_symptom(
             Symptom(name='ss_sh_moderate',
-            odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_children_schisto_low'],
-                    odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_adults_schisto_low'])
+                    no_healthcareseeking_in_children=True,
+                    no_healthcareseeking_in_adults=True)
         )
 
         self.sim.modules['SymptomManager'].register_symptom(
-            Symptom(name='ss_sh_heavy'))
+            Symptom(
+                name='ss_sh_heavy',
+                odds_ratio_health_seeking_in_children=p['odds_ratio_health_seeking_schisto_heavy'],
+                odds_ratio_health_seeking_in_adults=p['odds_ratio_health_seeking_schisto_heavy']))
 
     def _get_disability_weight(self) -> dict:
         """Return dict containing the disability weight (value) of each symptom (key)."""
@@ -919,6 +939,12 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
         df[f"{species_prefix}_infection_status"] = pd.Categorical(correct_status,
                                                               dtype=df[f"{species_prefix}_infection_status"].dtype)
 
+    def is_within_post_treatment_retesting_interval(self, person_id: int) -> bool:
+        """Whether recent praziquantel provision rules out another diagnostic test."""
+        last_treatment = self.sim.population.props.at[person_id, 'ss_date_last_pzq_treatment']
+        return (pd.notna(last_treatment) and self.sim.date < last_treatment + pd.Timedelta(
+            days=self.parameters['minimum_days_between_treatment_and_retesting']))
+
     def do_at_generic_first_appt(
         self,
         person_id: int,
@@ -928,16 +954,19 @@ class Schisto(Module, GenericFirstAppointmentsMixin):
     ) -> None:
         # Do when person presents to the GenericFirstAppt.
         # If the person has certain set of symptoms, refer to HSI for testing.
-        # don't include low infection as symptoms likely very mild
-        set_of_symptoms_indicative_of_schisto = {'ss_sm_moderate',
-                                                 'ss_sm_heavy',
-                                                 'ss_sh_moderate',
+        # don't include low /moderate infection as symptoms likely very mild
+        set_of_symptoms_indicative_of_schisto = {'ss_sm_heavy',
                                                  'ss_sh_heavy'}
 
-        if set_of_symptoms_indicative_of_schisto.intersection(symptoms):
+        if (set_of_symptoms_indicative_of_schisto.intersection(symptoms)
+                and not self.sim.population.props.at[person_id, 'ss_diagnostic_pathway_pending']
+                and not self.is_within_post_treatment_retesting_interval(person_id)
+                and self.rng.random_sample() < self.parameters['prob_referral_for_schisto_testing']):
             event = HSI_Schisto_TestingFollowingSymptoms(
                 module=self, person_id=person_id
             )
+            # Set before scheduling: immediate rejection can invoke never_ran().
+            self.sim.population.props.at[person_id, 'ss_diagnostic_pathway_pending'] = True
             schedule_hsi_event(event, priority=0, topen=self.sim.date)
 
     def select_test(self, person_id):
@@ -1680,6 +1709,10 @@ class HSI_Schisto_TestingFollowingSymptoms(HSI_Event, IndividualScopeEventMixin)
 
         df = self.sim.population.props
         params = self.module.parameters
+        df.at[person_id, 'ss_diagnostic_pathway_pending'] = False
+        # MDA or another treatment may have occurred while this test was queued.
+        if self.module.is_within_post_treatment_retesting_interval(person_id):
+            return self.sim.modules['HealthSystem'].get_blank_appt_footprint()
 
         # select and perform the appropriate diagnostic test
         test = self.module.select_test(person_id)
@@ -1719,7 +1752,7 @@ class HSI_Schisto_TestingFollowingSymptoms(HSI_Event, IndividualScopeEventMixin)
                 )
 
         # otherwise perform Kato-Katz
-        else:
+        elif test == 'kato-katz':
             # sensitivity of test depends worm burden
             if df.at[person_id, 'ss_sm_infection_status'] in ['Non-infected', 'Low-infection']:
 
@@ -1740,25 +1773,32 @@ class HSI_Schisto_TestingFollowingSymptoms(HSI_Event, IndividualScopeEventMixin)
                 ].dx_manager.run_dx_test(
                     dx_tests_to_run="KK_schisto_test_heavyWB", hsi_event=self
                 )
+        else:
+            logger.warning(
+                key="message",
+                data="Schisto test type requested unidentified",
+            )
 
         # add equipment
         if test_result is not None:
             self.add_equipment({'Ordinary Microscope'})
 
-        if test_result:
-            self.module.sim.modules['HealthSystem'].schedule_hsi_event(
-                HSI_Schisto_TreatmentFollowingDiagnosis(
-                    module=self.module,
-                    person_id=person_id),
-                topen=self.sim.date,
-                tclose=None,
-                priority=0
-            )
+            if test_result:
+                df.at[person_id, 'ss_diagnostic_pathway_pending'] = True
+                self.module.sim.modules['HealthSystem'].schedule_hsi_event(
+                    HSI_Schisto_TreatmentFollowingDiagnosis(
+                        module=self.module,
+                        person_id=person_id),
+                    topen=self.sim.date,
+                    tclose=None,
+                    priority=0
+                )
 
-        # if test negative or test not available, second testing appt is scheduled
-        else:
+        # if test not available, second testing appt is scheduled
+        elif test_result is None:
             # The person will not test now. If this is the "first attempt", re-schedule this HSI to occur after a delay,
             if self._num_occurrences <= 1:
+                df.at[person_id, 'ss_diagnostic_pathway_pending'] = True
                 next_occurence = self.sim.date + pd.DateOffset(days=int(
                     self.module.rng.uniform(params['delay_till_hsi_a_repeated'], params['delay_till_hsi_b_repeated'])
                 ))
@@ -1769,6 +1809,12 @@ class HSI_Schisto_TestingFollowingSymptoms(HSI_Event, IndividualScopeEventMixin)
                     tclose=None,
                     priority=0
                 )
+            # set blank lab appt footprint as test did not happen
+            return self.sim.modules["HealthSystem"].get_blank_appt_footprint()
+
+
+    def never_ran(self):
+        self.sim.population.props.at[self.target, 'ss_diagnostic_pathway_pending'] = False
 
 
 class HSI_Schisto_TreatmentFollowingDiagnosis(HSI_Event, IndividualScopeEventMixin):
@@ -1786,10 +1832,18 @@ class HSI_Schisto_TreatmentFollowingDiagnosis(HSI_Event, IndividualScopeEventMix
 
     def apply(self, person_id, squeeze_factor):
         """Do the treatment for this person."""
+        self.sim.population.props.at[person_id, 'ss_diagnostic_pathway_pending'] = False
+        # Do not dispense again if MDA treated this person while treatment was queued.
+        if self.module.is_within_post_treatment_retesting_interval(person_id):
+            return self.sim.modules['HealthSystem'].get_blank_appt_footprint()
         dosage = self.module.calculate_praziquantel_dosage(person_id)
 
         if self.get_consumables(item_codes={self.module.item_code_for_praziquantel: dosage}):
             self.module.do_effect_of_treatment(person_id=person_id, mda=False)
+
+
+    def never_ran(self):
+        self.sim.population.props.at[self.target, 'ss_diagnostic_pathway_pending'] = False
 
 
 class HSI_Schisto_MDA(HSI_Event, IndividualScopeEventMixin):
