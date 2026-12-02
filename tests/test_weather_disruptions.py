@@ -163,10 +163,11 @@ def test_weather_disruption_delays_hsi_by_correct_days(weather_disruption_sim):
     log = parse_log_file(sim.log_filepath, level=logging.DEBUG)["tlo.methods.healthsystem"]["HSI_Event"]
     dummy_log = log[log["TREATMENT_ID"] == "DummyHSI"]
 
-    assert len(dummy_log) == 1  # the disrupted attempt is not logged, only the run
-    assert bool(dummy_log["did_run"].iloc[0])
-    assert dummy_log["date"].iloc[0] == expected_run_date
-
+    assert len(dummy_log) == 2  # the delayed attempt (did_run=False), then the run
+    assert not bool(dummy_log["did_run"].iloc[0])
+    assert dummy_log["date"].iloc[0] == sim.start_date
+    assert bool(dummy_log["did_run"].iloc[1])
+    assert dummy_log["date"].iloc[1] == expected_run_date
 
 def test_weather_disruption_delayed_log_entry(weather_disruption_sim):
     """Tests logging of weather-delayed HSIs"""
@@ -233,10 +234,9 @@ def test_facility_assignment_varies_within_district(demography_sim):
     alive = df[df["is_alive"]]
     demog = demography_sim.modules["Demography"]
     facility_info = demog.parameters["facilities_info"].copy()
-
     FACILITY_TYPES = {
-        "level_1a": ["Dispensary", "Clinic"],
-        "level_1b": ["Health Centre", "Rural/Community Hospital"],
+        "level_1a": ["Dispensary", "Clinic", "Health Centre"],
+        "level_1b": ["Rural/Community Hospital"],
     }
     CITY_TO_DISTRICT = {
         "Blantyre City": "Blantyre",
@@ -284,12 +284,18 @@ def test_facility_assignment_district_alignment(demography_sim):
     }
     facility_info["district"] = facility_info["district"].replace(FACILITY_DISTRICT_MAP)
     fname_to_district = facility_info.drop_duplicates("Fname").set_index("Fname")["district"].to_dict()
-
-    for level in ["level_1a", "level_1b"]:
+    LEVEL_TYPES = {  # must match Demography.assign_closest_facility_level
+        "level_1a": ["Dispensary", "Clinic", "Health Centre"],
+        "level_1b": ["Rural/Community Hospital"],
+    }
+    for level, ftypes in LEVEL_TYPES.items():
+        has_level = set(facility_info.loc[facility_info["facility_type"].isin(ftypes), "district"])
         mismatches = 0
         total = 0
         for _, row in alive[["district_of_residence", level]].dropna().iterrows():
             expected = CITY_TO_DISTRICT.get(row["district_of_residence"], row["district_of_residence"])
+            if expected not in has_level:
+                continue  # no facility at this level in the district: assigned within the region by design
             facility_district = fname_to_district.get(row[level])
             if facility_district is not None:
                 total += 1
@@ -698,8 +704,10 @@ def _make_logging_sim(seed, tmpdir, detailed=False, n_pop=200):
             pass
 
         def initialise_simulation(self, sim):
-            # WeatherDisruptions is registered first, so its table is already built
-            table = sim.modules["WeatherDisruptions"].parameters["projected_weather_disruptions"]
+            wd = sim.modules["WeatherDisruptions"]
+            # the table is normally built by an event on 1 Jan 2026; build it now to pick a facility
+            weather_disruptions.WeatherDisruptionsBuildTable(wd).apply(sim.population)
+            table = wd.parameters["projected_weather_disruptions"]
             df = sim.population.props
             ok = df.index[df.is_alive & df["level_1a"].isin(set(table["RealFacility_ID"]))]
             assert len(ok) > 0, "no person's level_1a facility is in the disruption table"

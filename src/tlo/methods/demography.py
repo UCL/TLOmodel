@@ -499,8 +499,8 @@ class Demography(Module):
         # Levels 0-3 only; level_4 (Other Hospital, Maternity) is not a TLO health system level
         facility_levels_types = {
             "level_0": ["Health Post"],
-            "level_1a": ["Dispensary", "Clinic"],
-            "level_1b": ["Health Centre", "Rural/Community Hospital"],
+            "level_1a": ["Dispensary", "Clinic", "Health Centre",],
+            "level_1b": ["Rural/Community Hospital"],
             "level_2": ["District Hospital"],
             "level_3": ["Central Hospital"],
         }
