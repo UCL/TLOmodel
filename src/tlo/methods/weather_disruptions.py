@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from tlo import Date, DateOffset, Module, Parameter, Types, logging
-from tlo.events import PopulationScopeEventMixin, Priority, RegularEvent
+from tlo.events import Event, PopulationScopeEventMixin, Priority, RegularEvent
 from tlo.lm import LinearModel, LinearModelType, Predictor
 from tlo.methods import Metadata
 from tlo.methods.hsi_event import HSIEventQueueItem
@@ -322,13 +322,13 @@ class WeatherDisruptions(Module):
         if weather_event not in ("precip", "wbgt"):
             raise ValueError(f"weather_event must be 'precip' or 'wbgt', got {weather_event!r}")
 
+        # Coefficients are read now, so that a scenario can override them. The exposure data are only read
+        # when the disruption table is built (see WeatherDisruptionsBuildTable).
         if weather_event == "precip":
-            self._read_precip_inputs(resourcefilepath)
-        else:
-            self._read_wbgt_inputs(resourcefilepath)
+            self._read_precip_coefficients(resourcefilepath)
 
-    def _read_precip_inputs(self, resourcefilepath) -> None:
-        """Load precipitation coefficients, exposure files and facility characteristics."""
+    def _read_precip_coefficients(self, resourcefilepath) -> None:
+        """Load the precipitation model coefficients."""
         self.load_parameters_from_dataframe(
             read_csv_files(
                 resourcefilepath / 'ResourceFile_WeatherDisruption',
@@ -342,6 +342,8 @@ class WeatherDisruptions(Module):
                if not isinstance(self.parameters.get(k), (int, float)) or not np.isfinite(self.parameters.get(k))}
         assert not bad, f"Coefficients missing or not numeric: {bad}"
 
+    def _read_precip_inputs(self, resourcefilepath) -> None:
+        """Load the precipitation exposure files and facility characteristics."""
         ssp = self.parameters["climate_ssp"]
         model = self.parameters["climate_model_ensemble_model"]
 
@@ -364,7 +366,6 @@ class WeatherDisruptions(Module):
             resourcefilepath / 'demography',
             files="ResourceFile_Facility_Characteristics.csv"
         )
-        self.scenario_set_up = (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"])
 
     def _read_wbgt_inputs(self, resourcefilepath) -> None:
         """Load the exported per-service WBGT responses and the WBGT exposure series."""
@@ -404,7 +405,6 @@ class WeatherDisruptions(Module):
                 f"WBGT exposure file not found: {exposure_path} (ssp={ssp}, tier={tier} -> model={model_id})"
             )
         self.parameters["wbgt_exposure_data"] = pd.read_csv(exposure_path, parse_dates=["date"])
-        self.scenario_set_up = (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"])
 
     def pre_initialise_population(self):
         pass
@@ -413,12 +413,10 @@ class WeatherDisruptions(Module):
         super().initialise_population(population=population)
 
     def initialise_simulation(self, sim):
-        self.build_disruption_probabilities()
-        # fail now rather than silently getting no disruption once the table runs out
-        last_sim_year = (sim.end_date - DateOffset(days=1)).year
-        assert self._last_year >= last_sim_year, (
-            f"Disruption table ends in {self._last_year} but the simulation runs to {last_sim_year}"
-        )
+        # The table is not needed before disruptions start, so build it then. With suspend/resume, this
+        # event is still queued at the suspend, so on resume it builds the table for the resumed scenario.
+        first_day = max(sim.date, Date(self.parameters["year_effective_climate_disruptions"], 1, 1))
+        sim.schedule_event(WeatherDisruptionsBuildTable(self), first_day)
         sim.schedule_event(
             WeatherDisruptionsMonthlyLogger(self),
             Date(sim.date.year, 1, 1) + DateOffset(months=1)
@@ -873,14 +871,6 @@ class WeatherDisruptions(Module):
         if year < self.parameters["year_effective_climate_disruptions"]:
             return False, False
 
-        # for suspend/resume - rebuild the table if the scenario has changed
-        if (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"]) != self.scenario_set_up:
-            if self.parameters["weather_event"] == "wbgt":
-                self._read_wbgt_inputs(self.sim.resourcefilepath)
-            else:
-                self._read_precip_inputs(self.sim.resourcefilepath)
-            self.build_disruption_probabilities()
-
         if self.parameters["services_affected_precip"] in ("none", None):
             return False, False
 
@@ -1005,13 +995,20 @@ class WeatherDisruptions(Module):
             new_tclose = hsi_event_item.tclose  # clinical deadline doesn't move
             will_reschedule = will_reschedule and new_topen < new_tclose  # too late if delay passes the deadline
 
-        # A delayed HSI is not written to the HealthSystem HSI_Event log here: it gets one row when it
-        # eventually runs (or one never-ran row if cancelled). The delay itself is in Weather_delayed_*.
+        # Logging follows HealthSystem: a delayed HSI is recorded with did_run=False (as when it is held over),
+        # and again when it eventually runs; a cancelled HSI is recorded as never ran.
 
         # but individual could decide to go back, but health system/disease module could refuse to reschedule
         cannot_reschedule = will_reschedule and (hsi_event_item.hsi_event.did_not_run() is False)
 
         if will_reschedule and not cannot_reschedule:  # i.e. patient wants to, disease module allows
+            self.sim.modules["HealthSystem"].record_hsi_event(
+                hsi_event=hsi_event_item.hsi_event,
+                actual_appt_footprint=hsi_event_item.hsi_event.EXPECTED_APPT_FOOTPRINT,
+                did_run=False,
+                priority=hsi_event_item.priority,
+                clinic=hsi_event_item.clinic_eligibility,
+            )
             self.sim.modules["HealthSystem"].schedule_hsi_event(
                 hsi_event=hsi_event_item.hsi_event,
                 priority=hsi_event_item.priority,
@@ -1124,6 +1121,27 @@ class WeatherDisruptions(Module):
             key="Weather_cancelled_HSI_Event_full_info",
             data=data,
             description="record of each HSI event cancelled due to weather",
+        )
+
+
+class WeatherDisruptionsBuildTable(Event, PopulationScopeEventMixin):
+    """Builds the disruption table on the first day of climate disruptions, before any HSIs run that day."""
+
+    def __init__(self, module: WeatherDisruptions):
+        super().__init__(module, priority=Priority.START_OF_DAY)
+
+    def apply(self, population):
+        m = self.module
+        if m.parameters.get("weather_event", "precip") == "wbgt":
+            m._read_wbgt_inputs(self.sim.resourcefilepath)
+        else:
+            m._read_precip_inputs(self.sim.resourcefilepath)
+        m.build_disruption_probabilities()
+
+        # fail now rather than silently getting no disruption once the table runs out
+        last_sim_year = (self.sim.end_date - DateOffset(days=1)).year
+        assert m._last_year >= last_sim_year, (
+            f"Disruption table ends in {m._last_year} but the simulation runs to {last_sim_year}"
         )
 
 
