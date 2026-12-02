@@ -366,7 +366,6 @@ class WeatherDisruptions(Module):
         )
         self.scenario_set_up = (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"])
 
-
     def _read_wbgt_inputs(self, resourcefilepath) -> None:
         """Load the exported per-service WBGT responses and the WBGT exposure series."""
         ssp = self.parameters["climate_ssp"]
@@ -415,6 +414,11 @@ class WeatherDisruptions(Module):
 
     def initialise_simulation(self, sim):
         self.build_disruption_probabilities()
+        # fail now rather than silently getting no disruption once the table runs out
+        last_sim_year = (sim.end_date - DateOffset(days=1)).year
+        assert self._last_year >= last_sim_year, (
+            f"Disruption table ends in {self._last_year} but the simulation runs to {last_sim_year}"
+        )
         sim.schedule_event(
             WeatherDisruptionsMonthlyLogger(self),
             Date(sim.date.year, 1, 1) + DateOffset(months=1)
@@ -492,6 +496,38 @@ class WeatherDisruptions(Module):
             all_rows["pred_baseline"] = np.nan
             all_rows["pred_weather"] = np.nan
             self.parameters["projected_weather_disruptions"] = pd.concat([t, all_rows[t.columns]], ignore_index=True)
+        self._build_lookup()
+
+    def _build_lookup(self):
+        """Index the table once: (facility, service) -> its table rows, one per month from the first year.
+        Each HSI check is then a dict get and an array index instead of a scan of the whole table."""
+        t = self.parameters["projected_weather_disruptions"]
+        t = t.sort_values(["RealFacility_ID", "service", "year", "month"]).reset_index(drop=True)
+        self.parameters["projected_weather_disruptions"] = t
+        self._first_year = int(t["year"].min())
+        self._last_year = int(t["year"].max())
+        n_months = (self._last_year - self._first_year + 1) * 12
+
+        self._rows = {}
+        for (facility, service), group in t.groupby(["RealFacility_ID", "service"], sort=False):
+            month_number = (group["year"].values - self._first_year) * 12 + group["month"].values - 1
+            assert len(month_number) == n_months and (month_number == np.arange(n_months)).all(), (
+                f"Disruption table is missing months for {facility}, {service}"
+            )
+            self._rows[(facility, service)] = group.index.values
+        self._disruption = t["disruption"].values
+        self._facilities_in_table = set(t["RealFacility_ID"])
+
+    def _get_row(self, facility_id, year: int, month: int, service: str) -> int:
+        """Row of the disruption table for this facility, month and service."""
+        assert self._first_year <= year <= self._last_year, f"No disruption probabilities for {year}"
+        rows = self._rows.get((facility_id, service))
+        if rows is None:
+            raise KeyError(
+                f"No disruption probabilities for facility {facility_id!r}, service {service!r}. "
+                f"Is {service!r} in wbgt_service_indicators?"
+            )
+        return rows[(year - self._first_year) * 12 + month - 1]
 
     def build_linear_models(self):
         p = self.parameters
@@ -836,7 +872,8 @@ class WeatherDisruptions(Module):
 
         if year < self.parameters["year_effective_climate_disruptions"]:
             return False, False
-        # for suspend/resume - check if the scenario has changed
+
+        # for suspend/resume - rebuild the table if the scenario has changed
         if (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"]) != self.scenario_set_up:
             if self.parameters["weather_event"] == "wbgt":
                 self._read_wbgt_inputs(self.sim.resourcefilepath)
@@ -857,7 +894,7 @@ class WeatherDisruptions(Module):
         if service is None:
             return False, False  # treatment not weather-affected
 
-        if facility_used not in self.parameters["projected_weather_disruptions"]["RealFacility_ID"].values:
+        if facility_used not in self._facilities_in_table:
             return False, False
 
         fac_str, trt_str, dist_str = str(facility_used), str(treatment_id), str(district)
@@ -900,36 +937,17 @@ class WeatherDisruptions(Module):
 
     def _get_disruption_probability(self, facility_id, year: int, month: int, service: str) -> float:
         """Look up and scale the disruption probability for a facility/year/month/service."""
-        disruption_probs = self.parameters["projected_weather_disruptions"]
-        mask = (
-            (disruption_probs["RealFacility_ID"] == facility_id)
-            & (disruption_probs["year"] == year)
-            & (disruption_probs["month"] == month)
-            & (disruption_probs["service"] == service)
-        )
-        prob = disruption_probs.loc[mask, "disruption"]
-        if prob.empty:
-            return 0.0
-        p = float(prob.iloc[0]) * self.parameters["scale_factor_prob_disruption"]
+        row = self._get_row(facility_id, year, month, service)
+        p = float(self._disruption[row]) * self.parameters["scale_factor_prob_disruption"]
         if np.isnan(p) or p < 0:
             raise ValueError(f"Bad disruption probability {p} for {facility_id}, {year}-{month}, {service}")
         return min(p, 1.0)
 
     def _get_event_detail(self, facility_id, year: int, month: int, service: str) -> Dict:
-        """Extra per-event fields for detailed logging. Returns {} if off or row absent."""
+        """Extra per-event fields for detailed logging. Returns {} if off."""
         if not self.parameters.get("detailed_disruption_logging", False):
             return {}
-        t = self.parameters["projected_weather_disruptions"]
-        mask = (
-            (t["RealFacility_ID"] == facility_id)
-            & (t["year"] == year)
-            & (t["month"] == month)
-            & (t["service"] == service)
-        )
-        sub = t.loc[mask]
-        if sub.empty:
-            return {}
-        r = sub.iloc[0]
+        r = self.parameters["projected_weather_disruptions"].iloc[self._get_row(facility_id, year, month, service)]
         return {
             "weather_event": self.parameters.get("weather_event", "precip"),
             "weather_event_value": float(r["weather_event_value"]) if "weather_event_value" in r else float("nan"),
@@ -1006,7 +1024,7 @@ class WeatherDisruptions(Module):
             self._increment_facility_treatment_counter(self._delayed_by_facility_treatment, facility_id, treatment_id)
         else:
             self._log_cancelled_hsi(
-                hsi_event_item, facility_id=facility_id, call_never_ran=True,
+                hsi_event_item, facility_id=facility_id, call_never_ran=not cannot_reschedule,
                 event_detail=event_detail,
             )
             self._disruptions_cancelled_count += 1
@@ -1077,12 +1095,20 @@ class WeatherDisruptions(Module):
                            call_never_ran: bool = True, event_detail: Optional[Dict] = None):
         """Log an HSI that was cancelled due to weather (will not be rescheduled)."""
         person_id = hsi_event_item.hsi_event.target
-        if not self.sim.population.props.at[person_id, 'is_alive']:
-            return
 
-        if call_never_ran:
+        if not self.sim.population.props.at[person_id, "is_alive"]:
+            pass  # person has died: nothing for the disease module or HealthSystem to record
+        elif call_never_ran:
             self.sim.modules["HealthSystem"].call_and_record_never_ran_hsi_event(
                 hsi_event=hsi_event_item.hsi_event,
+                priority=hsi_event_item.priority,
+                clinic=hsi_event_item.clinic_eligibility,
+            )
+        else:  # did_not_run() already returned False: record as never ran without calling never_ran()
+            self.sim.modules["HealthSystem"].write_to_never_ran_hsi_log(
+                event_details=hsi_event_item.hsi_event.as_namedtuple(),
+                person_id=person_id,
+                facility_id=hsi_event_item.hsi_event.facility_info.id,
                 priority=hsi_event_item.priority,
                 clinic=hsi_event_item.clinic_eligibility,
             )
