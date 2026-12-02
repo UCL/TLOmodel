@@ -806,9 +806,8 @@ class WeatherDisruptions(Module):
             elif term == "precip_c":
                 log_mu += b * (df[WBGT_PRECIP_VAR].values - shared["precip_shift"])
             elif term.startswith(WBGT_VAR + "_lag"):
-                lag_col = term[:-2]  # e.g. wbgt5x_day_lag1_c -> wbgt5x_day_lag1
-                lag = np.clip(df[lag_col].values.astype(float), wbgt_lo, wbgt_hi)
-                log_mu += b * (lag - shared["wbgt_shift"])
+                lag_col = term[:-2]
+                log_mu += b * (df[lag_col].values.astype(float) - shared["wbgt_shift"])
             elif term.startswith("me_"):
                 log_mu += b * self._wbgt_characteristic(df, term, shared)
             else:
@@ -819,9 +818,16 @@ class WeatherDisruptions(Module):
             spline = rows[rows["parameter_name"] == "spline"].copy()
             spline["level"] = spline["level"].astype(float)
             spline = spline.sort_values("level")
-            assert len(spline) >= 2, "WBGT spline lookup has fewer than 2 points"
-            wbgt =np.clip(df[WBGT_VAR].values.astype(float), wbgt_lo, wbgt_hi)
-            log_mu += np.interp(wbgt, spline["level"], spline["value"])
+            assert len(spline) >= 10, "WBGT spline lookup has fewer than 10 points"
+            lv, vv = spline["level"].values, spline["value"].values
+            x = df[WBGT_VAR].values.astype(float)
+            y = np.interp(x, lv, vv)
+            k = 10  # slope over the last 1 °C (10 × 0.1 °C steps), not the last step
+            hi_slope = (vv[-1] - vv[-1 - k]) / (lv[-1] - lv[-1 - k])
+            lo_slope = (vv[k] - vv[0]) / (lv[k] - lv[0])
+            y = np.where(x > lv[-1], vv[-1] + hi_slope * (x - lv[-1]), y)
+            y = np.where(x < lv[0], vv[0] + lo_slope * (x - lv[0]), y)
+            log_mu += y
 
         return log_mu
 
