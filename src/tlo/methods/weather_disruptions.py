@@ -364,6 +364,8 @@ class WeatherDisruptions(Module):
             resourcefilepath / 'demography',
             files="ResourceFile_Facility_Characteristics.csv"
         )
+        self.scenario_set_up = (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"])
+
 
     def _read_wbgt_inputs(self, resourcefilepath) -> None:
         """Load the exported per-service WBGT responses and the WBGT exposure series."""
@@ -403,6 +405,7 @@ class WeatherDisruptions(Module):
                 f"WBGT exposure file not found: {exposure_path} (ssp={ssp}, tier={tier} -> model={model_id})"
             )
         self.parameters["wbgt_exposure_data"] = pd.read_csv(exposure_path, parse_dates=["date"])
+        self.scenario_set_up = (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"])
 
     def pre_initialise_population(self):
         pass
@@ -833,6 +836,13 @@ class WeatherDisruptions(Module):
 
         if year < self.parameters["year_effective_climate_disruptions"]:
             return False, False
+        # for suspend/resume - check if the scenario has changed
+        if (self.parameters["climate_ssp"], self.parameters["climate_model_ensemble_model"]) != self.scenario_set_up:
+            if self.parameters["weather_event"] == "wbgt":
+                self._read_wbgt_inputs(self.sim.resourcefilepath)
+            else:
+                self._read_precip_inputs(self.sim.resourcefilepath)
+            self.build_disruption_probabilities()
 
         if self.parameters["services_affected_precip"] in ("none", None):
             return False, False
