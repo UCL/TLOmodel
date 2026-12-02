@@ -3,8 +3,8 @@ from tlo.methods import weather_disruptions
 from tlo.methods.fullmodel import fullmodel
 from tlo.scenario import BaseScenario
 
-SSP = "ssp245"
-TIER = "median"  # lowest / median / highest
+SSPS = ["ssp126", "ssp245", "ssp585"]
+TIERS = ["lowest", "median", "highest"]
 
 BASE = {
     "HealthSystem": {
@@ -47,7 +47,16 @@ SCENARIOS = {
         "scale_factor_severity_disruption_and_delay": 2.0,
     },
 }
-DRAW_NAMES = list(SCENARIOS)
+
+# every SSP x tier x scenario combination
+DRAWS = []
+for ssp in SSPS:
+    for tier in TIERS:
+        for name, params in SCENARIOS.items():
+            weather_params = dict(params)
+            weather_params["climate_ssp"] = ssp
+            weather_params["climate_model_ensemble_model"] = tier
+            DRAWS.append((f"{name}_{ssp}_{tier}", weather_params))
 
 
 class ClimateDisruptionScenarioWBGT(BaseScenario):
@@ -58,11 +67,15 @@ class ClimateDisruptionScenarioWBGT(BaseScenario):
         self.end_date = Date(2041, 1, 1)
         self.pop_size = 100_000
         self.runs_per_draw = 5
-        self.number_of_draws = len(DRAW_NAMES)
+        self.number_of_draws = len(DRAWS)
+
+    def add_arguments(self, parser):
+        # lets the suspend job run only the first draw
+        parser.add_argument("--number-of-draws", type=int)
 
     def log_configuration(self):
         return {
-            "filename": f"climate_disruption_wbgt_{SSP}_{TIER}",
+            "filename": "climate_disruption_wbgt",
             "directory": "./outputs",
             "custom_levels": {
                 "*": logging.WARNING,
@@ -80,22 +93,22 @@ class ClimateDisruptionScenarioWBGT(BaseScenario):
         return fullmodel() + [
             weather_disruptions.WeatherDisruptions(
                 weather_event="wbgt",
-                climate_ssp=SSP,
-                climate_model_ensemble_model=TIER,
+                # only used for the first load; each draw's SSP/tier replaces them via the rebuild
+                climate_ssp="ssp245",
+                climate_model_ensemble_model="median",
                 year_effective_climate_disruptions=2026,
             )
         ]
 
     def draw_parameters(self, draw_number, rng):
-        name = DRAW_NAMES[draw_number]
         return {
             "HealthSystem": dict(BASE["HealthSystem"]),
             "SymptomManager": dict(BASE["SymptomManager"]),
-            "WeatherDisruptions": dict(BASE[name]),
+            "WeatherDisruptions": dict(DRAWS[draw_number][1]),
         }
 
     def draw_name(self, draw_number):
-        return DRAW_NAMES[draw_number]
+        return DRAWS[draw_number][0]
 
 
 if __name__ == "__main__":
