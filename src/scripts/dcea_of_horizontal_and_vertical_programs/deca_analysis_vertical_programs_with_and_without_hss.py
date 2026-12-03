@@ -364,6 +364,10 @@ def apply(results_folder: Path, output_folder: Path, resourcefilepath: Path = No
         z = _get_population_long_from_wide(_df)
         return z.groupby(['li_wealth', 'li_urban', 'age_range'])['value'].sum()
 
+    def get_pop_per_wealth_sex_age(_df):
+        z = _get_population_long_from_wide(_df)
+        return z.groupby(['li_wealth', 'sex', 'age_range'])['value'].sum()
+
     pop_key = "population_by_wealth_age_urban_region"
 
     pop_per_wealth = extract_results(
@@ -414,6 +418,14 @@ def apply(results_folder: Path, output_folder: Path, resourcefilepath: Path = No
         do_scaling=True
     ).pipe(set_param_names_as_column_index_level_0)
 
+    pop_per_wealth_sex_age = extract_results(
+        results_folder,
+        module="tlo.methods.demography",
+        key=pop_key,
+        custom_generate_series=get_pop_per_wealth_sex_age,
+        do_scaling=True
+    ).pipe(set_param_names_as_column_index_level_0)
+
     # %% Save outputs
     output_folder.mkdir(parents=True, exist_ok=True)
 
@@ -427,6 +439,7 @@ def apply(results_folder: Path, output_folder: Path, resourcefilepath: Path = No
     dalys_per_wealth_cause_age.to_csv(output_folder / "dalys_per_wealth_cause_age.csv")
     dalys_per_wealth_cause_sex.to_csv(output_folder / "dalys_per_wealth_cause_sex.csv")
     dalys_per_wealth_cause_urban.to_csv(output_folder / "dalys_per_wealth_cause_urban.csv")
+    dalys_per_wealth_cause_age_sex.to_csv(output_folder / "dalys_per_wealth_cause_age_sex.csv")
 
     pop_per_wealth.to_csv(output_folder / "population_per_wealth.csv")
     pop_per_wealth_age.to_csv(output_folder / "population_per_wealth_age.csv")
@@ -434,6 +447,7 @@ def apply(results_folder: Path, output_folder: Path, resourcefilepath: Path = No
     pop_per_wealth_urban.to_csv(output_folder / "population_per_wealth_urban.csv")
     pop_per_wealth_urban_age.to_csv(output_folder / "population_per_wealth_urban_age.csv")
     pop_per_wealth_region.to_csv(output_folder / "population_per_wealth_region.csv")
+    pop_per_wealth_sex_age.to_csv(output_folder / "population_per_wealth_sex_age.csv")
 
     print(f"Done. CSVs saved in: {output_folder}")
 
@@ -441,7 +455,7 @@ def apply(results_folder: Path, output_folder: Path, resourcefilepath: Path = No
 if __name__ == "__main__":
 
     apply(
-        results_folder=Path("outputs/n.fuller@ic.ac.uk/htm_with_and_without_hss-2026-10-02T100124Z"),
-        output_folder=Path("outputs/n.fuller@ic.ac.uk/htm_with_and_without_hss-2026-10-02T100124Z"),
+        results_folder=Path("outputs/n.fuller@ic.ac.uk/htm_with_and_without_hss-2026-11-11T112134Z"),
+        output_folder=Path("outputs/n.fuller@ic.ac.uk/htm_with_and_without_hss-2026-11-11T112134Z"),
         resourcefilepath=Path("./resources")
     )
