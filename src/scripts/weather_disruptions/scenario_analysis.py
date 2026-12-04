@@ -2,6 +2,7 @@ from tlo import Date, logging
 from tlo.methods import weather_disruptions
 from tlo.methods.fullmodel import fullmodel
 from tlo.scenario import BaseScenario
+from tlo.util import str_to_pandas_date
 
 SSPS = ["ssp126", "ssp245", "ssp585"]
 TIERS = ["lowest", "median", "highest"]
@@ -22,9 +23,6 @@ BASE = {
 }
 
 SCENARIOS = {
-    "no_disruption": {
-        "services_affected_precip": "none",
-    },
     "best_case": {
         "services_affected_precip": "all",
         "scale_factor_prob_disruption": 0.5,
@@ -48,8 +46,10 @@ SCENARIOS = {
     },
 }
 
+# no disruption doesn't depend on SSP or tier, so it only needs one draw
+DRAWS = [("no_disruption", {"services_affected_precip": "none"})]
+
 # every SSP x tier x scenario combination
-DRAWS = []
 for ssp in SSPS:
     for tier in TIERS:
         for name, params in SCENARIOS.items():
@@ -64,6 +64,7 @@ class ClimateDisruptionScenarioWBGT(BaseScenario):
         super().__init__()
         self.seed = 0
         self.start_date = Date(2010, 1, 1)
+        # keep 2041 for the suspend job so the pickles can be resumed to any date up to 2041
         self.end_date = Date(2041, 1, 1)
         self.pop_size = 100_000
         self.runs_per_draw = 5
@@ -72,6 +73,8 @@ class ClimateDisruptionScenarioWBGT(BaseScenario):
     def add_arguments(self, parser):
         # lets the suspend job run only the first draw
         parser.add_argument("--number-of-draws", type=int)
+        # lets the resume job stop early (e.g. 2028 for a test)
+        parser.add_argument("--end-date", type=str_to_pandas_date)
 
     def log_configuration(self):
         return {
