@@ -502,6 +502,15 @@ class HealthBurden(Module):
             self.years_life_lost_stacked_age_and_time_district[cause_of_death].add(
                 yll_stacked_by_age_and_time_district, fill_value=0)
 
+        # Add the life-years-lost from this death to this month's total for its district (for
+        # `monthly_dalys_by_district`). Created here, not in `__init__`, so that simulations suspended before this was
+        # added can be resumed.
+        if not hasattr(self, "yll_by_district_this_month"):
+            self.yll_by_district_this_month = {}
+        self.yll_by_district_this_month[district_of_residence] = (
+            self.yll_by_district_this_month.get(district_of_residence, 0.0) + yll_stacked_by_age_and_time.sum()
+        )
+
         # Check that the index of the YLL dataframe is not changed
         assert self.years_life_lost.index.equals(self.multi_index_for_age_and_wealth_and_time)
         assert self.years_life_lost_stacked_time.index.equals(self.multi_index_for_age_and_wealth_and_time)
@@ -849,21 +858,32 @@ class Get_Current_DALYS(RegularEvent, PopulationScopeEventMixin):
             df.loc[idx_alive, ['sex', 'li_wealth', 'age_range', 'district_of_residence']], left_index=True,
             right_index=True, how='left')
 
-        # Lightweight monthly log: total DALYs (YLD only) accrued this month, by district
-        monthly_dalys_by_district = (
+        # Lightweight monthly log: total DALYs accrued in the previous month, by district. YLL are those of the people
+        # who died in the previous month, all ascribed to the month of death (as in
+        # `dalys_by_district_stacked_by_age_and_time`).
+        yld_by_district = (
             disease_specific_daly_values_this_month_district
             .groupby('district_of_residence')[cause_cols]
             .sum()
             .sum(axis=1)
-            .reset_index(name='dalys')
+        )
+        yld_by_district.index = yld_by_district.index.astype(str)
+        yll_by_district = pd.Series(getattr(self.module, "yll_by_district_this_month", {}), dtype=float)
+        monthly_dalys_by_district = pd.DataFrame({'yld': yld_by_district, 'yll': yll_by_district}).fillna(0.0)
+        monthly_dalys_by_district['dalys'] = monthly_dalys_by_district['yld'] + monthly_dalys_by_district['yll']
+        monthly_dalys_by_district = (
+            monthly_dalys_by_district
+            .rename_axis('district_of_residence')
+            .reset_index()
             .assign(year=self.sim.date.year, month=self.sim.date.month)
         )
         for _, row in monthly_dalys_by_district.iterrows():
             logger.info(
                 key='monthly_dalys_by_district',
                 data=row.to_dict(),
-                description='Total DALYs (YLD only) accrued in the previous month, by district',
+                description='DALYs (YLD + YLL) accrued in the previous month, by district',
             )
+        self.module.yll_by_district_this_month = {}
 
         # - sum of daly_weight, by sex/age/wealth
         disability_monthly_summary = pd.DataFrame(
