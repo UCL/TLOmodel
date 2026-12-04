@@ -61,7 +61,7 @@ INCIDENCE_START_YEAR = 2027
 INCIDENCE_END_YEAR = 2031 # 2041
 
 # Number of simulation replicates
-N_REPLICATES = 5
+N_REPLICATES = 1
 
 # Percentiles for uncertainty intervals
 LOWER_PERCENTILE = 2.5
@@ -303,7 +303,7 @@ def derive_analysis_metrics(monthly):
     )
 
     # DR among people with diabetes; DMO among
-    # people with DR; vision impairment among people with diabetes.
+    # people with diabetes; vision impairment among people with diabetes.
     df["dr_prevalence_among_diabetics_pct"] = safe_percent(
         df["total_dr_any"], df["total_alive_diabetics"]
     )
@@ -324,21 +324,18 @@ def derive_analysis_metrics(monthly):
         df["total_alive_diabetics"],
     )
 
-    df["dmo_prevalence_among_dr_pct"] = safe_percent(
-        df["total_dmo_any"], df["total_dr_any"]
+    df["dmo_prevalence_among_diabetics_pct"] = safe_percent(
+        df["total_dmo_any"], df["total_alive_diabetics"]
     )
 
     # DMO categories among people with DR.
-    df["dmo_non_clinically_significant_among_dr_pct"] = safe_percent(
-        df["total_dmo_non_clinically_significant"],
-        df["total_dr_any"],
+    df["dmo_non_clinically_significant_among_diabetics_pct"] = safe_percent(
+        df["total_dmo_non_clinically_significant"], df["total_alive_diabetics"],
     )
 
-    df["dmo_clinically_significant_among_dr_pct"] = safe_percent(
-        df["total_dmo_clinically_significant"],
-        df["total_dr_any"],
+    df["dmo_clinically_significant_among_diabetics_pct"] = safe_percent(
+        df["total_dmo_clinically_significant"], df["total_alive_diabetics"],
     )
-
 
     df["vision_impairment_among_diabetics_pct"] = safe_percent(
         df["total_vision_impaired"], df["total_alive_diabetics"],
@@ -487,12 +484,12 @@ def prepare_calibration_data(ensemble_summary):
 def plot_calibration(comparison):
     """
     Figure 3.1:
-    A-C: Published observations versus model estimates matched to
+    B - D: Published observations versus model estimates matched to
     the calendar year of each observation.
-    D: All year-matched calibration targets.
+    A: All year-matched calibration targets.
     """
 
-    # Metrics used in panels A-C.
+    # Metrics used in panels B-D.
     panels = {
         "B. DR prevalence": [
             ("Any DR", "dr_prevalence_among_diabetics_pct"),
@@ -502,9 +499,9 @@ def plot_calibration(comparison):
         ],
 
         "C. DMO prevalence": [
-            ("Any DMO", "dmo_prevalence_among_dr_pct"),
-            ("Non-CS DMO", "dmo_non_clinically_significant_among_dr_pct"),
-            ("CS DMO", "dmo_clinically_significant_among_dr_pct"),
+            ("Any DMO", "dmo_prevalence_among_diabetics_pct"),
+            ("Non-CS DMO", "dmo_non_clinically_significant_among_diabetics_pct"),
+            ("CS DMO", "dmo_clinically_significant_among_diabetics_pct"),
         ],
 
         "D. Vision impairment": [
@@ -976,7 +973,7 @@ def plot_projection(ensemble_summary):
 
         "D. Prevalence among people with diabetes": [
             "dr_prevalence_among_diabetics_pct",
-            "dmo_prevalence_among_dr_pct",
+            "dmo_prevalence_among_diabetics_pct",
             "vision_impairment_among_diabetics_pct",
         ],
     }
@@ -1152,7 +1149,7 @@ def make_table_3_2(annual):
         "total_dmo_non_clinically_significant",
         "total_dmo_clinically_significant",
         "total_dmo_any",
-        "dmo_prevalence_among_dr_pct",
+        "dmo_prevalence_among_diabetics_pct",
 
         # Vision
         "total_vision_normal",
@@ -1276,113 +1273,105 @@ def plot_burden_decomposition(decomposition):
 
 
 def make_care_cascade(annual):
-    """
-    Prepare annual DR/DMO burden, diagnosis, treatment and incidence data.
-    Disease-burden indicators are kept separate conceptually from
-    diagnosis and treatment indicators; they are not all successive
-    steps in a strict care cascade.
-    """
+    """Prepare the eight-stage diabetic retinopathy care cascade."""
 
     df = annual.copy()
 
-    if "inc_dr_mild_or_moderate" in df.columns:
-        df["inc_dr_onset_any"] = df["inc_dr_mild_or_moderate"]
+    # Step 1: All people with diabetes
+    df['step_1_diabetes'] = df['cascade_diabetes']
 
-    # Diagnosis pathway: screening or symptomatic presentation
-    diagnosed_cols = [
-        "n_diagnosed_screening",
-        "n_diagnosed_symptomatic",
+    # Step 2: Diagnosed diabetes
+    df['step_2_diagnosed_diabetes'] = df['cascade_diagnosed_diabetes']
+
+    # Step 3: Screened in the past 12 months
+    df['step_3_screened'] = df['cascade_screened']
+
+    # Step 4: Confirmed with DR or DMO
+    df['step_4_referred'] = df['cascade_confirmed_dr_dmo']
+
+    # Step 5: Needs treatment
+    df['step_5_needs_treatment'] = df['cascade_needs_treatment']
+
+    # Step 6: Reached the Level 3 treatment centre
+    df['step_6_reached_treatment_centre'] = (
+        df['cascade_reached_treatment_centre']
+    )
+
+    # Step 7: Received at least one treatment within 12 months of referral
+    df['step_7_treated_within_12_months'] = (
+        df['cascade_treated_within_12_months']
+    )
+
+    # Step 8: Completed at least one treatment course
+    df['step_8_completed_treatment'] = (
+        df['cascade_completed_treatment']
+    )
+
+    # Calculate cascade percentages
+
+    df['pct_diagnosed_diabetes'] = safe_percent(
+        df['step_2_diagnosed_diabetes'],
+        df['step_1_diabetes']
+    )
+
+    df['pct_screened'] = safe_percent(
+        df['step_3_screened'],
+        df['step_2_diagnosed_diabetes']
+    )
+
+    df['pct_referred'] = safe_percent(
+        df['step_4_referred'],
+        df['step_3_screened']
+    )
+
+    df['pct_needs_treatment'] = safe_percent(
+        df['step_5_needs_treatment'],
+        df['step_4_referred']
+    )
+
+    df['pct_reached_treatment_centre'] = safe_percent(
+        df['step_6_reached_treatment_centre'],
+        df['step_5_needs_treatment']
+    )
+
+    df['pct_treated_within_12_months'] = safe_percent(
+        df['step_7_treated_within_12_months'],
+        df['step_5_needs_treatment']
+    )
+
+    df['pct_completed_treatment'] = safe_percent(
+        df['step_8_completed_treatment'],
+        df['step_7_treated_within_12_months']
+    )
+
+    cascade_columns = [
+        'step_1_diabetes',
+        'step_2_diagnosed_diabetes',
+        'step_3_screened',
+        'step_4_referred',
+        'step_5_needs_treatment',
+        'step_6_reached_treatment_centre',
+        'step_7_treated_within_12_months',
+        'step_8_completed_treatment',
+        'pct_diagnosed_diabetes',
+        'pct_screened',
+        'pct_referred',
+        'pct_needs_treatment',
+        'pct_reached_treatment_centre',
+        'pct_treated_within_12_months',
+        'pct_completed_treatment',
     ]
 
-    if all(c in df.columns for c in diagnosed_cols):
-        df["total_diagnosed_dr_dmo"] = df[diagnosed_cols].sum(axis=1)
-    else:
-        print(
-            "WARNING: Could not construct total diagnosed DR/DMO. "
-            f"Missing: {[c for c in diagnosed_cols if c not in df.columns]}"
-        )
-
-    # Treatment: this will represent DR OR DMO treatment once the
-    # corresponding logging line in diabetic_retinopathy.py is updated
-    treatment_cols = [
-        "n_on_treatment_screening",
-        "n_on_treatment_symptomatic",
-    ]
-
-    if all(c in df.columns for c in treatment_cols):
-        df["total_on_treatment_dr_dmo"] = df[treatment_cols].sum(axis=1)
-    else:
-        print(
-            "WARNING: Could not construct total treatment count. "
-            f"Missing: {[c for c in treatment_cols if c not in df.columns]}"
-        )
-
-    # Total annual incident DR cases
-    incidence_cols = [
-        "inc_dr_mild_or_moderate",
-        "inc_dr_severe",
-        "inc_dr_proliferative",
-    ]
-
-    available_incidence_cols = [
-        c for c in incidence_cols if c in df.columns
-    ]
-
-    if available_incidence_cols:
-        df["inc_dr_any"] = df[available_incidence_cols].sum(axis=1)
-
-    # Main burden and care indicators
-    columns = [
-        "total_alive_diabetics",
-        "total_dr_any",
-        "total_dmo_any",
-        "total_vision_impaired",
-        "total_vision_severe_or_blindness",
-        "total_vision_blindness_due_to_dr",
-        "total_diagnosed_dr_dmo",
-        "total_on_treatment_dr_dmo",
-        "inc_dr_mild_or_moderate",
-        "inc_dr_severe",
-        "inc_dr_proliferative",
-        "inc_dr_any",
-        "deaths_due_to_diabetes",
-    ]
-
-    # Include diabetes-attributable deaths only if that measure has
-    # explicitly been added to the simulation output.
-    if "deaths_due_to_diabetes" in df.columns:
-        columns.append("deaths_due_to_diabetes")
-
-    available_columns = [
-        c for c in columns if c in df.columns
-    ]
-
-    required = [
-        "total_alive_diabetics",
-        "total_dr_any",
-        "total_diagnosed_dr_dmo",
-        "total_on_treatment_dr_dmo",
-    ]
-
-    missing = [c for c in required if c not in available_columns]
-
-    if missing:
-        print(
-            "Cannot construct complete care cascade. "
-            f"Missing: {missing}"
-        )
-        return None
-
-    return df[available_columns].copy()
-
+    return df[cascade_columns].copy()
 
 
 
 def plot_care_cascade(cascade):
     """
-    Figure 3.4:
-    Left: care cascade over time.
-    Right: baseline versus forecast-year cascade.
+    Figure 3.4: Eight-stage diabetic retinopathy care cascade.
+
+    Stages without modelled data are omitted from the plotted
+    bars rather than being interpreted as zero.
     """
 
     if cascade is None:
@@ -1397,115 +1386,168 @@ def plot_care_cascade(cascade):
 
     if missing_years:
         print(
-            "Cannot create baseline/forecast cascade comparison. "
+            "Cannot create care cascade comparison. "
             f"Missing years: {missing_years}"
         )
         return
 
-    fig, (ax1, ax2) = plt.subplots(1, 2,figsize=(17, 7),gridspec_kw={"width_ratios": [1.15, 1]},)
-
-    # Panel A: existing care-cascade time series
     labels = {
-        "total_alive_diabetics": "People with diabetes",
-        "total_dr_any": "People with DR",
-        "total_dmo_any": "People with DMO",
-        "total_vision_impaired": "DR-attributable vision impairment",
-        "total_diagnosed_dr_dmo": "Diagnosed with DR/DMO",
-        "total_on_treatment_dr_dmo": "Receiving DR/DMO treatment",
+        'step_1_diabetes': 'Diabetes',
+        'step_2_diagnosed_diabetes': 'Diagnosed diabetes',
+        'step_3_screened': 'Screened',
+        'step_4_referred': 'Referred to eye clinic',
+        'step_5_needs_treatment': 'Needs treatment',
+        'step_6_reached_treatment_centre': 'Reached treatment centre',
+        'step_7_treated_within_12_months': 'Treated within 12 months',
+        'step_8_completed_treatment': 'Completed treatment',
     }
 
-    for col, label in labels.items():
-        ax1.plot(cascade.index, cascade[col], marker="o", markersize=3, label=label)
+    percentage_labels = {
+        'pct_diagnosed_diabetes': 'Diagnosed diabetes / Diabetes',
+        'pct_screened': 'Screened / Diagnosed diabetes',
+        'pct_referred': 'Referred / Screened',
+        'pct_needs_treatment': 'Needs treatment / Referred',
+        'pct_reached_treatment_centre': 'Reached centre / Needs treatment',
+        'pct_treated_within_12_months': 'Treated within 12 months / Needs treatment',
+        'pct_completed_treatment': 'Completed / Treated',
+    }
 
-    ax1.set_title("A. DR/DMO burden and care indicators over time", fontweight="bold")
-    ax1.set_xlabel("Year")
-    ax1.set_ylabel("Number of people")
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2,
+        figsize=(19, 9),
+        gridspec_kw={'width_ratios': [1.1, 1]}
+    )
+
+    # Panel A: Cascade counts over time
+    for col, label in labels.items():
+
+        if col not in cascade.columns:
+            continue
+
+        if cascade[col].notna().any():
+            ax1.plot(
+                cascade.index,
+                cascade[col],
+                marker='o',
+                markersize=3,
+                label=label
+            )
+
+    ax1.set_title('A. Eight-stage care cascade over time', fontweight='bold')
+    ax1.set_xlabel('Year')
+    ax1.set_ylabel('Number of people')
     ax1.set_xlim(BASELINE_YEAR, FORECAST_END_YEAR)
     ax1.grid(alpha=0.25)
-    ax1.legend(frameon=False, fontsize=9)
+    ax1.legend(frameon=False, fontsize=8)
 
-    # Panel B: baseline versus forecast-year cascade
-    stages = list(labels.keys())
-    stage_labels = list(labels.values())
 
-    baseline_values = cascade.loc[BASELINE_YEAR, stages].astype(float).values
-    forecast_values = cascade.loc[FORECAST_END_YEAR, stages].astype(float).values
+    # Panel B: Baseline versus forecast-year counts
+    available_stages = [
+        (col, label)
+        for col, label in labels.items()
+        if cascade[col].notna().any()
+    ]
 
-    y = range(len(stages))
-    bar_height = 0.34
+    stages = [col for col, _ in available_stages]
+    stage_labels = [label for _, label in available_stages]
+
+    baseline_values = (
+        cascade.loc[BASELINE_YEAR, stages].astype(float).values
+    )
+
+    forecast_values = (
+        cascade.loc[FORECAST_END_YEAR, stages].astype(float).values
+    )
+
+    y = np.arange(len(stages))
+    bar_height = 0.35
 
     ax2.barh(
-        [v - bar_height / 2 for v in y],
+        y - bar_height / 2,
         baseline_values,
         height=bar_height,
-        color="lightgrey",
-        edgecolor="black",
-        linewidth=0.6,
+        color='lightgrey',
+        edgecolor='black',
         label=str(BASELINE_YEAR),
-        zorder=3,
+        zorder=3
     )
 
     ax2.barh(
-        [v + bar_height / 2 for v in y],
+        y + bar_height / 2,
         forecast_values,
         height=bar_height,
-        color="tab:blue",
-        edgecolor="black",
-        linewidth=0.6,
+        color='tab:blue',
+        edgecolor='black',
         label=str(FORECAST_END_YEAR),
-        zorder=3,
+        zorder=3
     )
 
-    ax2.set_yticks(list(y))
+    ax2.set_yticks(y)
     ax2.set_yticklabels(stage_labels)
     ax2.invert_yaxis()
 
     ax2.set_title(
-        f"B. Care cascade: {BASELINE_YEAR} versus {FORECAST_END_YEAR}",
-        fontweight="bold",
+        f'B. Care cascade: {BASELINE_YEAR} vs {FORECAST_END_YEAR}',
+        fontweight='bold'
     )
-    ax2.set_xlabel("Number of people")
 
-    ax2.grid(axis="x", alpha=0.25)
+    ax2.set_xlabel('Number of people')
+    ax2.grid(axis='x', alpha=0.25)
     ax2.set_axisbelow(True)
     ax2.legend(frameon=False)
 
-    # Determine the maximum value across both years.
     max_value = max(
-        float(np.nanmax(baseline_values)),
-        float(np.nanmax(forecast_values)),
-        1.0,
+        np.nanmax(baseline_values),
+        np.nanmax(forecast_values),
+        1.0
     )
 
-    # Add numerical labels to the ends of the bars.
     for values, offset in [
         (baseline_values, -bar_height / 2),
-        (forecast_values, bar_height / 2),
+        (forecast_values, bar_height / 2)
     ]:
+
         for i, value in enumerate(values):
+
+            if np.isnan(value):
+                continue
+
             ax2.text(
                 value + max_value * 0.015,
                 y[i] + offset,
-                f"{value:,.0f}",
-                va="center",
-                fontsize=8,
+                f'{value:,.0f}',
+                va='center',
+                fontsize=8
             )
 
-    # Leave space on the right for the numerical annotations.
     ax2.set_xlim(0, max_value * 1.2)
 
-    fig.suptitle("Diabetic retinopathy: disease burden and care indicators", fontsize=14)
+    fig.suptitle(
+        'Diabetic retinopathy: eight-stage care cascade',
+        fontsize=14
+    )
+
     fig.tight_layout()
 
     fig.savefig(
-        outputpath / f"figure_3_4_care_cascade_{datestamp}.png",
+        outputpath / f'figure_3_4_care_cascade_{datestamp}.png',
         dpi=300,
-        bbox_inches="tight",
+        bbox_inches='tight'
     )
 
     plt.close(fig)
 
+    # Export cascade percentages for inspection
+    print('\nCARE CASCADE PERCENTAGES')
 
+    for year in required_years:
+        print(f'\n{year}')
+        for col, label in percentage_labels.items():
+            value = cascade.loc[year, col]
+            if pd.notna(value):
+                print(f'{label}: {value:.1f}%')
+            else:
+                print(f'{label}: Not available')
 
 
 def make_annual_vision_loss(annual):

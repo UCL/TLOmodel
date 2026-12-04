@@ -200,9 +200,9 @@ class DiabeticRetinopathy(Module):
             Types.DATE,
             "date of first receiving diabetic macular oedema treatment (pd.NaT if never started treatment)"
         ),
-        "dr_date_last_screening": Property(
+        "dr_dmo_date_last_screening": Property(
             Types.DATE,
-            "Date of last eye screening (pd.NaT if never screened)"
+            "Date of last eye screening (pd.NaT if never screened)."
         ),
         "dr_date_prp_treatment": Property(
             Types.DATE,
@@ -268,6 +268,27 @@ class DiabeticRetinopathy(Module):
             "Last DMO treatment modality received "
             "(none if never treated; otherwise, it is antivegf or focal_laser otherwise)",
             categories=["none", "antivegf", "focal_laser"],
+        ),
+        # Care cascade tracking
+        "dr_date_referral": Property(
+            Types.DATE,
+            "Date the person was referred from a Level 2 to a Level 3 facility"
+        ),
+        "dr_date_reached_treatment_centre": Property(
+            Types.DATE,
+            "Date the person first attended a Level 3 treatment HSI"
+        ),
+        "dr_dmo_date_first_treatment": Property(
+            Types.DATE,
+            "Date of first-ever PRP, focal laser or anti-VEGF treatment"
+        ),
+        "dr_dmo_treatment_course_completed": Property(
+            Types.BOOL,
+            "Whether the person has completed at least one DR/DMO treatment course"
+        ),
+        "dr_dmo_date_treatment_course_completed": Property(
+            Types.DATE,
+            "Date the person first completed a DR/DMO treatment course"
         ),
 
     }
@@ -360,7 +381,7 @@ class DiabeticRetinopathy(Module):
         df.loc[list(alive_diabetes_idx), "selected_for_eye_screening"] = False
         df.loc[list(alive_diabetes_idx), "dr_date_treatment"] = pd.NaT
         df.loc[list(alive_diabetes_idx), "dmo_date_treatment"] = pd.NaT
-        df.loc[list(alive_diabetes_idx), "dr_date_last_screening"] = pd.NaT
+        df.loc[list(alive_diabetes_idx), "dr_dmo_date_last_screening"] = pd.NaT
         df.loc[list(alive_diabetes_idx), "dr_stage_at_which_treatment_given"] = "none"
         df.loc[list(alive_diabetes_idx), "dr_date_diagnosis"] = pd.NaT
         df.loc[list(alive_diabetes_idx), "dmo_antivegf_count"] = 0
@@ -374,6 +395,13 @@ class DiabeticRetinopathy(Module):
         df.loc[list(alive_diabetes_idx), "dmo_vision_improved"] = False
         df.loc[list(alive_diabetes_idx), "dr_dmo_diagnosis_pathway"] = "none"
         df.loc[list(alive_diabetes_idx), "dmo_last_treatment_modality"] = "none"
+
+        # Initialise care cascade tracking properties
+        df.loc[list(alive_diabetes_idx), "dr_date_referral"] = pd.NaT
+        df.loc[list(alive_diabetes_idx), "dr_date_reached_treatment_centre"] = pd.NaT
+        df.loc[list(alive_diabetes_idx), "dr_dmo_date_first_treatment"] = pd.NaT
+        df.loc[list(alive_diabetes_idx), "dr_dmo_treatment_course_completed"] = False
+        df.loc[list(alive_diabetes_idx), "dr_dmo_date_treatment_course_completed"] = pd.NaT
 
         # -------------------- dr_status -----------
         # Determine who has diabetic retinopathy at all stages:
@@ -546,6 +574,13 @@ class DiabeticRetinopathy(Module):
         self.sim.population.props.at[child_id, "dmo_vision_improved"] = False
         self.sim.population.props.at[child_id, 'dr_dmo_diagnosis_pathway'] = 'none'
         self.sim.population.props.at[child_id, 'dmo_last_treatment_modality'] = 'none'
+
+        # Initialise care cascade tracking properties
+        self.sim.population.props.at[child_id, 'dr_date_referral'] = pd.NaT
+        self.sim.population.props.at[child_id, 'dr_date_reached_treatment_centre'] = pd.NaT
+        self.sim.population.props.at[child_id, 'dr_dmo_date_first_treatment'] = pd.NaT
+        self.sim.population.props.at[child_id, 'dr_dmo_treatment_course_completed'] = False
+        self.sim.population.props.at[child_id, 'dr_dmo_date_treatment_course_completed'] = pd.NaT
 
     def on_simulation_end(self) -> None:
         pass
@@ -1163,12 +1198,14 @@ class DrPollEvent(RegularEvent, PopulationScopeEventMixin):
             # (df.dr_status == 'none') &
             # (df.dmo_status == 'none') &
             # (df["dr_dmo_diagnosis_pathway"] == "none") &
+            # Comment this line out to include diagnosed and undiagnosed people with diabetes.
+            (df.nc_diabetes_date_diagnosis.notna()) &
             (df.dr_dmo_diagnosis_pathway == 'none') &
             (df.age_years >= 20) &
             (pd.isna(df.dr_date_diagnosis)) &
             # Add time since last screening condition
-            ((df.dr_date_last_screening.isna()) |
-             (df.dr_date_last_screening < self.sim.date - pd.DateOffset(years=1)))
+            ((df.dr_dmo_date_last_screening.isna()) |
+             (df.dr_dmo_date_last_screening < self.sim.date - pd.DateOffset(years=1)))
         )
 
         df.loc[eligible_population_for_eye_screening, 'selected_for_eye_screening'] = (
@@ -1255,8 +1292,6 @@ class HSI_Dr_Dmo_Symptomatic_Presentation(HSI_Event, IndividualScopeEventMixin):
         ):
             return hs.get_blank_appt_footprint()
 
-        # if person["dr_on_treatment"] and not pd.isna(person["dr_date_last_screening"]):
-        #     return hs.get_blank_appt_footprint()
         if person["dr_on_treatment"] or person["dmo_on_treatment"]:
             return hs.get_blank_appt_footprint()
 
@@ -1269,9 +1304,11 @@ class HSI_Dr_Dmo_Symptomatic_Presentation(HSI_Event, IndividualScopeEventMixin):
             hsi_event=self
         )
 
+        if is_cons_available:
+            df.at[person_id, 'dr_dmo_date_last_screening'] = self.sim.date
+
         if dx_result and is_cons_available:
             df.at[person_id, 'dr_date_diagnosis'] = self.sim.date
-            df.at[person_id, 'dr_date_last_screening'] = self.sim.date
             df.at[person_id, 'dr_diagnosed'] = True
             df.at[person_id, 'dr_dmo_diagnosis_pathway'] = 'symptomatic'
 
@@ -1313,6 +1350,9 @@ class HSI_Dr_Dmo_Symptomatic_Presentation(HSI_Event, IndividualScopeEventMixin):
                                       priority=1)
 
             if person.dr_status == 'proliferative':
+                if pd.isna(df.at[person_id, 'dr_date_referral']):
+                    df.at[person_id, 'dr_date_referral'] = self.sim.date
+
                 hs.schedule_hsi_event(
                     hsi_event=HSI_Dr_Laser_Pan_Retinal_Coagulation(self.module, person_id),
                     topen=self.sim.date,
@@ -1320,6 +1360,9 @@ class HSI_Dr_Dmo_Symptomatic_Presentation(HSI_Event, IndividualScopeEventMixin):
                 )
 
             if person.dmo_status == 'clinically_significant':
+                if pd.isna(df.at[person_id, 'dr_date_referral']):
+                    df.at[person_id, 'dr_date_referral'] = self.sim.date
+
                 # Randomise between AntiVEGF or Focal Laser
                 treatment_for_cs_dmo = HSI_Dr_Dmo_AntiVEGF \
                     if self.module.rng.random_sample() < p[
@@ -1342,7 +1385,7 @@ class HSI_Dr_Dmo_Screening(HSI_Event, IndividualScopeEventMixin):
         # Define the necessary information for an HSI
         self.TREATMENT_ID = 'Dr_Dmo_Eye_Examination'
         self.EXPECTED_APPT_FOOTPRINT = self.make_appt_footprint({'Over5OPD': 1, 'NewAdult': 1})
-        self.ACCEPTED_FACILITY_LEVEL = '3'  #todo should also include level 2
+        self.ACCEPTED_FACILITY_LEVEL = '2'
         self.ALERT_OTHER_DISEASES = []
 
     def apply(self, person_id, squeeze_factor):
@@ -1361,8 +1404,6 @@ class HSI_Dr_Dmo_Screening(HSI_Event, IndividualScopeEventMixin):
         ):
             return hs.get_blank_appt_footprint()
 
-        # if person["dr_on_treatment"] and not pd.isna(person["dr_date_last_screening"]):
-        #     return hs.get_blank_appt_footprint()
         if person["dr_on_treatment"] or person["dmo_on_treatment"]:
             return hs.get_blank_appt_footprint()
 
@@ -1375,9 +1416,11 @@ class HSI_Dr_Dmo_Screening(HSI_Event, IndividualScopeEventMixin):
             hsi_event=self
         )
 
+        if is_cons_available:
+            df.at[person_id, 'dr_dmo_date_last_screening'] = self.sim.date
+
         if dx_result and is_cons_available:
             df.at[person_id, 'dr_date_diagnosis'] = self.sim.date
-            df.at[person_id, 'dr_date_last_screening'] = self.sim.date
             df.at[person_id, 'dr_diagnosed'] = True
             df.at[person_id, 'dr_dmo_diagnosis_pathway'] = 'screening'
 
@@ -1419,6 +1462,9 @@ class HSI_Dr_Dmo_Screening(HSI_Event, IndividualScopeEventMixin):
                                       priority=1)
 
             if person.dr_status == 'proliferative':
+                if pd.isna(df.at[person_id, 'dr_date_referral']):
+                    df.at[person_id, 'dr_date_referral'] = self.sim.date
+
                 hs.schedule_hsi_event(
                     hsi_event=HSI_Dr_Laser_Pan_Retinal_Coagulation(self.module, person_id),
                     topen=self.sim.date,
@@ -1426,6 +1472,9 @@ class HSI_Dr_Dmo_Screening(HSI_Event, IndividualScopeEventMixin):
                 )
 
             if person.dmo_status == 'clinically_significant':
+                if pd.isna(df.at[person_id, 'dr_date_referral']):
+                    df.at[person_id, 'dr_date_referral'] = self.sim.date
+
                 # Randomise between AntiVEGF or Focal Laser
                 treatment_for_cs_dmo = HSI_Dr_Dmo_AntiVEGF \
                     if self.module.rng.random_sample() < p[
@@ -1465,6 +1514,10 @@ class HSI_Dr_Dmo_Focal_Laser(HSI_Event, IndividualScopeEventMixin):
         if not person["dr_diagnosed"]:
             return hs.get_blank_appt_footprint()
 
+        # Record first attendance at the Level 3 treatment centre
+        if pd.isna(df.at[person_id, 'dr_date_reached_treatment_centre']):
+            df.at[person_id, 'dr_date_reached_treatment_centre'] = self.sim.date
+
         # assert pd.isnull(df.at[person_id, 'dr_date_treatment'])
 
         is_cons_available = self.get_consumables(
@@ -1474,6 +1527,11 @@ class HSI_Dr_Dmo_Focal_Laser(HSI_Event, IndividualScopeEventMixin):
         if is_cons_available:
             # record date of diagnosis
             df.at[person_id, 'dmo_date_treatment'] = self.sim.date
+
+            # Record the first-ever DR/DMO treatment date
+            if pd.isna(df.at[person_id, 'dr_dmo_date_first_treatment']):
+                df.at[person_id, 'dr_dmo_date_first_treatment'] = self.sim.date
+
             df.at[person_id, 'dmo_on_treatment'] = True
             df.at[person_id, 'dmo_last_treatment_modality'] = 'focal_laser'
             # df.at[person_id, 'dr_stage_at_which_treatment_given'] = df.at[person_id, 'dr_status']
@@ -1488,6 +1546,11 @@ class HSI_Dr_Dmo_Focal_Laser(HSI_Event, IndividualScopeEventMixin):
             # Treatment is complete after this procedure, regardless of success while the
             # person remains eligible for natural-history transitions
             df.at[person_id, 'dmo_on_treatment'] = False
+
+            df.at[person_id, 'dr_dmo_treatment_course_completed'] = True
+
+            if pd.isna(df.at[person_id, 'dr_dmo_date_treatment_course_completed']):
+                df.at[person_id, 'dr_dmo_date_treatment_course_completed'] = self.sim.date
 
             # Schedule follow-up checkup after 3 months #todo add chance that person needs after 3 months
             follow_up_date = self.sim.date + pd.DateOffset(months=3)
@@ -1526,6 +1589,10 @@ class HSI_Dr_Dmo_AntiVEGF(HSI_Event, IndividualScopeEventMixin):
         if not person["dr_diagnosed"]:
             return hs.get_blank_appt_footprint()
 
+        # Record first attendance at the Level 3 treatment centre
+        if pd.isna(df.at[person_id, 'dr_date_reached_treatment_centre']):
+            df.at[person_id, 'dr_date_reached_treatment_centre'] = self.sim.date
+
         is_cons_available = self.get_consumables(
             self.module.cons_item_codes['anti_vegf_injection']
         )
@@ -1535,6 +1602,11 @@ class HSI_Dr_Dmo_AntiVEGF(HSI_Event, IndividualScopeEventMixin):
                                 'Fundus camera', 'Tonometre'})
 
             df.at[person_id, 'dmo_date_treatment'] = self.sim.date
+
+            # Record the first-ever DR/DMO treatment date
+            if pd.isna(df.at[person_id, 'dr_dmo_date_first_treatment']):
+                df.at[person_id, 'dr_dmo_date_first_treatment'] = self.sim.date
+
             df.at[person_id, 'dmo_on_treatment'] = True
             df.at[person_id, 'dmo_last_treatment_modality'] = 'antivegf'
             # Increment the injection count
@@ -1549,6 +1621,12 @@ class HSI_Dr_Dmo_AntiVEGF(HSI_Event, IndividualScopeEventMixin):
             else:
                 # Assess treatment success once, at the end of the course.
                 self.module.do_treatment_success_dmo(person_id, 'antivegf')
+
+                # Record completion of the anti-VEGF course (4 injections)
+                df.at[person_id, 'dr_dmo_treatment_course_completed'] = True
+
+                if pd.isna(df.at[person_id, 'dr_dmo_date_treatment_course_completed']):
+                    df.at[person_id, 'dr_dmo_date_treatment_course_completed'] = self.sim.date
 
                 # Reset the counter and end the treatment course.
                 df.at[person_id, 'dmo_antivegf_count'] = 0
@@ -1589,6 +1667,10 @@ class HSI_Dr_Laser_Pan_Retinal_Coagulation(HSI_Event, IndividualScopeEventMixin)
         ):
             return hs.get_blank_appt_footprint()
 
+        # Record first attendance at the Level 3 treatment centre
+        if pd.isna(df.at[person_id, 'dr_date_reached_treatment_centre']):
+            df.at[person_id, 'dr_date_reached_treatment_centre'] = self.sim.date
+
         is_cons_available = self.get_consumables(
             self.module.cons_item_codes['laser_pan_retinal_photocoagulation']
         )
@@ -1608,6 +1690,10 @@ class HSI_Dr_Laser_Pan_Retinal_Coagulation(HSI_Event, IndividualScopeEventMixin)
                 df.at[person_id, 'on_laser_pan_retinal_photocoagulation_treatment'] = True
                 df.at[person_id, 'dr_date_prp_treatment'] = self.sim.date
 
+                # Record the first-ever DR/DMO treatment date
+                if pd.isna(df.at[person_id, 'dr_dmo_date_first_treatment']):
+                    df.at[person_id, 'dr_dmo_date_first_treatment'] = self.sim.date
+
                 # Schedule session 2 in 1 week
                 next_session_date = self.sim.date + pd.DateOffset(weeks=1)
                 hs.schedule_hsi_event(
@@ -1618,7 +1704,12 @@ class HSI_Dr_Laser_Pan_Retinal_Coagulation(HSI_Event, IndividualScopeEventMixin)
                 )
             else:
                 self.module.do_treatment_success_proliferative(person_id)
-                df.at[person_id, 'on_laser_pan_retinal_photocoagulation_treatment'] = False
+
+                # PRP treatment is complete after the second session
+                df.at[person_id, 'dr_dmo_treatment_course_completed'] = True
+
+                if pd.isna(df.at[person_id, 'dr_dmo_date_treatment_course_completed']):
+                    df.at[person_id, 'dr_dmo_date_treatment_course_completed'] = self.sim.date
 
                 # Schedule follow-up and/or review at 2 months
                 follow_up = self.sim.date + pd.DateOffset(months=2)
@@ -1760,6 +1851,110 @@ class DiabeticRetinopathyLoggingEvent(RegularEvent, PopulationScopeEventMixin):
 
         # To calculate prevalence among total alive diabetics
         out['total_alive_diabetics'] = int(alive.nc_diabetes.sum())
+
+        # CARE CASCADE INDICATORS
+        # Step 1: All people alive with diabetes
+        out['cascade_diabetes'] = int(alive.nc_diabetes.sum())
+
+        # Step 2: People with diabetes who have a recorded diabetes diagnosis date
+        out['cascade_diagnosed_diabetes'] = int(
+            (
+                alive.nc_diabetes
+                & alive.nc_diabetes_date_diagnosis.notna()
+            ).sum()
+        )
+
+        # Step 3: People with diagnosed diabetes who have
+        # undergone retinal screening in the past 12 months
+        screening_in_past_12_months = (
+            alive.dr_dmo_date_last_screening.notna()
+            & (
+                alive.dr_dmo_date_last_screening
+                >= self.sim.date - pd.DateOffset(years=1)
+            )
+        )
+
+        out['cascade_screened'] = int(
+            (
+                alive.nc_diabetes
+                & alive.nc_diabetes_date_diagnosis.notna()
+                & screening_in_past_12_months
+            ).sum()
+        )
+
+        # Step 4: People screened in the past 12 months and confirmed
+        # with any of the specified DR or DMO categories
+        confirmed_dr_or_dmo = (
+            alive.nc_diabetes
+            & screening_in_past_12_months
+            & alive.dr_diagnosed
+            & (
+                alive.dr_status.isin([
+                    'mild_or_moderate',
+                    'severe',
+                    'proliferative',
+                ])
+                | alive.dmo_status.isin([
+                'non_clinically_significant',
+                'clinically_significant',
+            ])
+            )
+        )
+
+        out['cascade_confirmed_dr_dmo'] = int(confirmed_dr_or_dmo.sum())
+
+        # Step 5: Confirmed cases requiring treatment
+        # (proliferative DR OR clinically significant DMO)
+        needs_treatment = (
+            confirmed_dr_or_dmo
+            & (
+                (alive.dr_status == 'proliferative')
+                | (alive.dmo_status == 'clinically_significant')
+            )
+        )
+
+        out['cascade_needs_treatment'] = int(needs_treatment.sum())
+
+        # Step 6: People who have reached the Level 3 treatment centre
+        out['cascade_reached_treatment_centre'] = int(
+            (
+                needs_treatment
+                & alive.dr_date_reached_treatment_centre.notna()
+            ).sum()
+        )
+
+        # Step 7: People who received at least one laser or anti-VEGF
+        # treatment within 12 months of referral from Level 2 to Level 3
+        treatment_within_12_months = (
+            alive.dr_date_referral.notna()
+            & alive.dr_dmo_date_first_treatment.notna()
+            & (
+                alive.dr_dmo_date_first_treatment
+                >= alive.dr_date_referral
+            )
+            & (
+                alive.dr_dmo_date_first_treatment
+                <= alive.dr_date_referral + pd.DateOffset(months=12)
+            )
+        )
+
+        has_received_treatment_within_12_months = (
+            needs_treatment
+            & alive.dr_date_reached_treatment_centre.notna()
+            & treatment_within_12_months
+        )
+
+        out['cascade_treated_within_12_months'] = int(
+            has_received_treatment_within_12_months.sum()
+        )
+
+        # Step 8: People who have completed at least one treatment course
+        out['cascade_completed_treatment'] = int(
+            (
+                has_received_treatment_within_12_months
+                & alive.dr_dmo_treatment_course_completed
+            ).sum()
+        )
 
         # Vision impairment attributed to DR among living people with diabetes
         vision_impaired = alive.vision_status.isin([
