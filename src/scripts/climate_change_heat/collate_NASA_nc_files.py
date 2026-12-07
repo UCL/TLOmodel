@@ -12,14 +12,16 @@ Changes from the previous version:
     an inner join) or becomes NaN (xr.merge uses an outer join).
   - Two files for the same year (e.g. different variant labels) are reported
     instead of being concatenated.
+  - A file that is not NetCDF (e.g. a saved error page) is reported and
+    skipped instead of crashing the run.
   - A missing variable folder is reported instead of skipped silently.
   - All problems are listed at the end; exit code 1 if there are any.
   - --models / --scenarios to combine only what was re-downloaded.
 
 Usage:
-    python combine_NASA_years.py
-    python combine_NASA_years.py --scenarios ssp126
-    python combine_NASA_years.py --models MIROC6 --scenarios ssp126
+    python collate_NASA_nc_files.py
+    python collate_NASA_nc_files.py --scenarios ssp126
+    python collate_NASA_nc_files.py --models MIROC6 --scenarios ssp126
 """
 
 import argparse
@@ -47,20 +49,36 @@ SKIP_DIRS = {"Combined"}
 YEAR_RE = re.compile(r"_gn_(\d{4})_malawi\.nc$")
 
 
+NC_SIGNATURES = (b"\x89HDF\r\n\x1a\n", b"CDF\x01", b"CDF\x02", b"CDF\x05")
+
+
+def is_netcdf(path):
+    with open(path, "rb") as fh:
+        head = fh.read(8)
+    return any(head.startswith(sig) for sig in NC_SIGNATURES)
+
+
 def year_files(var_dir, variable, model, scenario, problems, tag):
-    """Map year -> file for the years in range; report duplicates."""
-    files = {}
+    """Map year -> file for the years in range; report duplicates and bad files."""
+    files, outside = {}, 0
     for f in sorted(var_dir.glob(f"{variable}_day_{model}_{scenario}_*_gn_*_malawi.nc")):
         m = YEAR_RE.search(f.name)
         if m is None:
+            print(f"   ignoring {f.name} (unexpected name)")
             continue
         year = int(m.group(1))
         if not YEAR_START <= year <= YEAR_END:
+            outside += 1
+            continue
+        if not is_netcdf(f):
+            problems.append(f"{tag}: {f.name} is not a NetCDF file (re-download it)")
             continue
         if year in files:
             problems.append(f"{tag}: two files for {year} ({files[year].name}, {f.name})")
             return None
         files[year] = f
+    if outside:
+        print(f"   {tag}: ignoring {outside} files outside {YEAR_START}-{YEAR_END}")
     return files
 
 

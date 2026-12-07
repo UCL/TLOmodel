@@ -46,7 +46,7 @@ FACILITY_LAT_COL = "A109__Latitude"
 FACILITY_LON_COL = "A109__Longitude"
 
 RESTRICT_TO_FACILITIES_FILE = None
-
+FACILITY_SOURCE = "historical"
 OUTPUT_DIR = ("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/Indices")
 
 COVARIATE_COLS = ["Zonename", "Resid", "Dist", "A105", "A114", "A109__Altitude",
@@ -144,6 +144,12 @@ facilities = facilities[has_coords].reset_index(drop=True)
 facility_names = facilities[FACILITY_NAME_COL].tolist()
 facility_lats = facilities[FACILITY_LAT_COL].astype(float).values
 facility_lons = facilities[FACILITY_LON_COL].astype(float).values
+if FACILITY_SOURCE == "historical":
+    fmap = pd.read_csv(os.path.join(OUTPUT_DIR, "facility_name_mapping.csv"))
+    fmap = fmap[fmap["coord_source"] != "district_rule"].dropna(subset=["lat_used", "lon_used"])
+    facility_names = fmap["facility"].tolist()
+    facility_lats = fmap["lat_used"].astype(float).values
+    facility_lons = fmap["lon_used"].astype(float).values
 print(f"Projecting for {len(facility_names)} facilities")
 
 # ---------------------------------------------------------------------------
@@ -298,46 +304,50 @@ for WBGT_SCENARIO in WBGT_SCENARIOS:
               f"{extreme_df['date'].nunique()} months -> {Path(out_extreme).name}")
 
         # ---- Slim copy for TLO (after lags, so the first year keeps its lag) ----
-        if model_id in TLO_MODELS:
+        if model_id in TLO_MODELS and FACILITY_SOURCE == "registry":
             slim = extreme_df.loc[extreme_df["date"].dt.year.between(*TLO_YEARS), TLO_COLS]
             out_tlo = TLO_RF_DIR / f"ResourceFile_WBGT_Exposure_{model_id}_{WBGT_SCENARIO}.csv"
             slim.round(3).to_csv(out_tlo, index=False)
             print(f"  TLO     {len(slim):,} rows -> {out_tlo.name}")
 
 # ---------------------------------------------------------------------------
-# Covariate table (once)
+# Covariate table (once). Registry mode only: in historical mode the facilities
+# are the DHIS2 names, which are not all registry names, and nothing downstream
+# reads facility_info_projection.csv.
 # ---------------------------------------------------------------------------
-info = facilities.set_index(FACILITY_NAME_COL)[COVARIATE_COLS].copy()
-info.index.name = "facility"
+if FACILITY_SOURCE == "registry":
+    info = facilities.set_index(FACILITY_NAME_COL)[COVARIATE_COLS].copy()
+    info.index.name = "facility"
 
-info["Dist"] = info["Dist"].replace(
-    {"Blanytyre": "Blantyre",
-     "Nkhatabay": "Nkhata Bay",
-     "Mzimba North": "Mzimba",
-     "Mzimba South": "Mzimba"})
+    info["Dist"] = info["Dist"].replace(
+        {"Blanytyre": "Blantyre",
+         "Nkhatabay": "Nkhata Bay",
+         "Mzimba North": "Mzimba",
+         "Mzimba South": "Mzimba"})
 
-coords = info[["A109__Latitude", "A109__Longitude"]].astype(float).values
-dmat = cdist(coords, coords, metric="euclidean")
-np.fill_diagonal(dmat, np.inf)
-min_dist = dmat.min(axis=1)
-info["minimum_distance"] = np.where(np.isfinite(min_dist), min_dist, np.nan)
+    coords = info[["A109__Latitude", "A109__Longitude"]].astype(float).values
+    dmat = cdist(coords, coords, metric="euclidean")
+    np.fill_diagonal(dmat, np.inf)
+    min_dist = dmat.min(axis=1)
+    info["minimum_distance"] = np.where(np.isfinite(min_dist), min_dist, np.nan)
 
-is_clinic = (info["Ftype"].astype(str).str.strip() == "Clinic").values
-dmat_clinic = dmat.copy()
-dmat_clinic[:, ~is_clinic] = np.inf
-mind_clinic = dmat_clinic.min(axis=1)
-info["distance_nearest_clinic"] = np.where(np.isfinite(mind_clinic), mind_clinic, np.nan)
+    is_clinic = (info["Ftype"].astype(str).str.strip() == "Clinic").values
+    dmat_clinic = dmat.copy()
+    dmat_clinic[:, ~is_clinic] = np.inf
+    mind_clinic = dmat_clinic.min(axis=1)
+    info["distance_nearest_clinic"] = np.where(np.isfinite(mind_clinic), mind_clinic, np.nan)
 
-for var in ALL_VARS:
-    info[f"average_{var}"] = [
-        np.nanmean(avg_wbgt_accum[var][fac]) if avg_wbgt_accum[var][fac] else np.nan
-        for fac in info.index]
+    for var in ALL_VARS:
+        info[f"average_{var}"] = [
+            np.nanmean(avg_wbgt_accum[var][fac]) if avg_wbgt_accum[var][fac] else np.nan
+            for fac in info.index]
 
-info = info.T
-info_out = os.path.join(OUTPUT_DIR, "facility_info_projection.csv")
-info.to_csv(info_out)
+    info = info.T
+    info_out = os.path.join(OUTPUT_DIR, "facility_info_projection.csv")
+    info.to_csv(info_out)
 
-print(f"\nSaved covariate table -> {Path(info_out).name}")
+    print(f"\nSaved covariate table -> {Path(info_out).name}")
+
 print("\nProcessing complete!")
 print(f"{len(facility_names)} facilities projected across "
       f"{len(model_files)} CMIP6 models; WBGT + precip panels + one covariate "

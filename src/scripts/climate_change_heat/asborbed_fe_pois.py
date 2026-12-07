@@ -25,6 +25,18 @@ Also new: predict-time WBGT clipping to training support.
   flat beyond the training tails instead of running off along the linear
   extrapolation slope of cr()+lag terms. Fraction clipped is tracked in
   the output summaries.
+
+Changes (Dec 2026):
+  - Counterfactual (1940s) block: uses each indicator's own no-WBGT model
+    (previously picked up the last indicator's model from the projection loop);
+    adds the comparison of hot months under each climate, both defined by
+    today's 95th percentile; one row per indicator; p95 shift on the same rows.
+  - Cervical screening: panel QA before fitting (year-to-date cumulative
+    reporting, aggregate-scale facilities) and a plausibility gate.
+  - Spline df sweep summary prints hot-month deficits (the overall deficit is
+    zero by construction under Poisson FE).
+  - Projections: diagnostic prints for fitted facilities missing from the
+    projection files and for months with missing climate inputs.
 """
 
 import os
@@ -126,6 +138,22 @@ HARD_CEILINGS = { # based on visual inspection of data
     "vmmc_first_visits": 7000,
 }
 
+# --- Panel QA (cervical screening) ---------------------------------------
+# cervical_screening_total arrived with implausible magnitudes (mean ~5,300
+# per facility-month, max 152,300; higher than OPD). Before fitting, panels
+# listed here are checked for (a) year-to-date cumulative reporting and
+# (b) facilities whose scale suggests an aggregate org unit. Everything found
+# or changed is printed.
+PANEL_QA_INDICATORS = {"cervical_screening_total"}
+QA_DECUMULATE = "auto"            # "auto": only if the YTD signature is found; True/False to force
+QA_YTD_SHARE_THRESHOLD = 0.30     # share of facility-years whose values never fall within the year
+QA_SCALE_OUTLIER_FACTOR = 25      # facility median > this x the typical facility median -> flagged
+QA_DROP_SCALE_OUTLIERS = False    # set True after checking the printed list
+QA_DROP_FACILITIES: list[str] = []  # explicit names to drop (e.g. district/national org units)
+# Skip an indicator (loudly) if its mean per facility-month is still above this
+# after QA. 1,000 is a generous bound for cervical screening; adjust once verified.
+PLAUSIBLE_MAX_MEAN: dict[str, float] = {}
+
 # --- Only-deficits toggle --------------------------------------------------
 ONLY_DEFICITS = False
 SUFFIX = "_onlydeficits" if ONLY_DEFICITS else ""
@@ -158,7 +186,7 @@ SUPPORT_HIGH_PCTILE = 99.999
 
 
 # Model settings
-WBGT_VAR = "wbgt5x_day" #"wbgt_day"#"wbgt5x_day"
+WBGT_VAR = "wbgt_day" #"wbgt_day"#"wbgt5x_day"
 DISTRICT_COL = "Dist"
 SPLINE_DF = 3
 LAG_MONTHS = [1]#[1,2,3]
@@ -172,7 +200,7 @@ MIN_OBS = 24
 MIN_OBS_COVERAGE = 0.85
 # COVID and closures
 COVID_WINDOW = ("2020-04-01", "2021-12-01")
-CLUSTER_COL = "grid_id"#"grid_id"
+CLUSTER_COL = "district"##"grid_id"
 USE_PRECIP = True
 PRECIP_COL = "precip_month"
 
@@ -220,7 +248,7 @@ PRECIP_FILE_BY_TIER = {
 WBGT_REFERENCE_TEMP = 23.0
 CURVE_REF_MODE = "p50"
 CURVE_N = 80
-CLUSTER_LEVEL = "district"   # "grid" = primary analysis; "district" = spatial-correlation sensitivity
+CLUSTER_LEVEL = "grid"   # "grid" = primary analysis; "district" = spatial-correlation sensitivity
 CLUSTER_COL = {"grid": "grid_id", "district": DISTRICT_COL}[CLUSTER_LEVEL]
 
 DATA_DIR = "/Users/rachelmurray-watson/Documents/Heat_data"
@@ -323,6 +351,77 @@ def apply_hard_ceilings(df, indicator):
         if n_dropped > 0:
             print(f"  [{indicator}] Dropped {n_dropped} rows exceeding ceiling {ceiling}")
     return df
+
+def _ytd_signature(df, col, min_months=6):
+    """Share of facility-years (>= min_months non-missing values, not constant)
+    whose values never decrease within the calendar year: the signature of
+    year-to-date cumulative reporting. Genuine monthly counts almost never do this."""
+    d = df.dropna(subset=[col]).sort_values(["facility", "date"])
+    g = d.groupby([d["facility"], d["date"].dt.year])[col]
+    stats = g.agg(n="size", nuniq="nunique", mono=lambda s: s.is_monotonic_increasing)
+    stats = stats[(stats["n"] >= min_months) & (stats["nuniq"] > 1)]
+    return (float(stats["mono"].mean()) if len(stats) else np.nan), int(len(stats))
+
+
+def _decumulate_ytd(df, col):
+    """Convert year-to-date cumulative values to monthly counts within each
+    facility-year. Each month is differenced against the immediately preceding
+    month of the same year; gaps and negative differences (retrospective
+    corrections) become NaN. January keeps its own value."""
+    d = df.sort_values(["facility", "date"]).copy()
+    grp = d.groupby([d["facility"], d["date"].dt.year])
+    prev_val = grp[col].shift(1)
+    prev_date = grp["date"].shift(1)
+    gap = (d["date"].dt.year - prev_date.dt.year) * 12 + (d["date"].dt.month - prev_date.dt.month)
+    monthly = (d[col] - prev_val).where(gap == 1)
+    monthly = monthly.mask(monthly < 0)
+    monthly = monthly.where(d["date"].dt.month != 1, d[col])
+    d[col] = monthly
+    return d
+
+
+def qa_panel(long, indicator):
+    """Check (and, where configured, correct) an indicator panel before fitting.
+    Returns (long, report)."""
+    col = indicator
+    rep = {"indicator": indicator, "mean_before": float(long[col].mean())}
+    print(f"  [{indicator}] QA: mean {long[col].mean():.1f}, median {long[col].median():.1f}, "
+          f"max {long[col].max():.0f} per facility-month")
+
+    if QA_DROP_FACILITIES:
+        drop = long["facility"].isin(QA_DROP_FACILITIES)
+        long = long[~drop].copy()
+        print(f"  [{indicator}] QA: dropped {int(drop.sum())} rows from {len(QA_DROP_FACILITIES)} listed facilities")
+
+    fac_med = long.groupby("facility")[col].median()
+    ref = float(fac_med[fac_med > 0].median())
+    flagged = fac_med[fac_med > QA_SCALE_OUTLIER_FACTOR * ref].sort_values(ascending=False)
+    rep["n_scale_outliers"] = int(len(flagged))
+    if len(flagged):
+        print(f"  [{indicator}] QA: {len(flagged)} facilities have a median above "
+              f"{QA_SCALE_OUTLIER_FACTOR}x the typical facility ({ref:.1f}); possible aggregate units:")
+        for f, v in flagged.head(20).items():
+            print(f"      {f!r}: median {v:.0f}")
+        if QA_DROP_SCALE_OUTLIERS:
+            long = long[~long["facility"].isin(flagged.index)].copy()
+            print(f"  [{indicator}] QA: dropped these {len(flagged)} facilities")
+
+    share, n_fy = _ytd_signature(long, col)
+    rep["ytd_share"] = share
+    print(f"  [{indicator}] QA: {100 * share:.0f}% of {n_fy} facility-years never decrease within the year "
+          f"(genuine monthly counts: close to 0%)")
+    do_decum = (QA_DECUMULATE is True) or (
+        QA_DECUMULATE == "auto" and np.isfinite(share) and share > QA_YTD_SHARE_THRESHOLD
+    )
+    rep["decumulated"] = bool(do_decum)
+    if do_decum:
+        long = _decumulate_ytd(long, col)
+        print(f"  [{indicator}] QA: de-cumulated year-to-date values -> mean {long[col].mean():.1f}, "
+              f"max {long[col].max():.0f} per facility-month")
+
+    rep["mean_after"] = float(long[col].mean())
+    return long, rep
+
 
 def _clip_wbgt_to_support(df, support, wbgt_var=WBGT_VAR, lag_months=LAG_MONTHS):
     """Clip WBGT and its lag columns (raw, pre-centring) to [p_lo, p_hi] of
@@ -755,6 +854,8 @@ def fit_indicator(indicator, panel_path, spline_df=None):
 
     try:
         long = load_indicator_panel(indicator, PANEL_DIR)
+        if indicator in PANEL_QA_INDICATORS:
+            long, _qa_report = qa_panel(long, indicator)
         long = apply_hard_ceilings(long, indicator)
         # long, qa_report = mask_spike_and_revert(
         #     long,
@@ -799,6 +900,15 @@ def fit_indicator(indicator, panel_path, spline_df=None):
             print(f"  [{indicator}] using tighter winsorization: {wq}")
         long = winsorize_indicator(long, indicator_col="y", facility_col="facility", upper_quantile=wq)
     diagnose_indicator(long, "y")
+
+    _max_mean = PLAUSIBLE_MAX_MEAN.get(indicator)
+    if _max_mean is not None and long["y"].mean() > _max_mean:
+        print(
+            f"  [{indicator}] SKIPPED: mean {long['y'].mean():.0f} per facility-month is above the "
+            f"plausibility bound ({_max_mean:g}). See the QA output above; set QA_DROP_FACILITIES / "
+            f"QA_DROP_SCALE_OUTLIERS / QA_DECUMULATE, or raise PLAUSIBLE_MAX_MEAN once the data are verified."
+        )
+        return None
 
     SHIFTS = {WBGT_VAR: long[WBGT_VAR].mean() if CENTER else 0.0}
     if USE_PRECIP:
@@ -923,6 +1033,7 @@ def fit_indicator(indicator, panel_path, spline_df=None):
     print(f"  [{indicator}] Service deficit: {deficit_pt:+.2f}% (CI: {deficit_ci[0]:+.2f}..{deficit_ci[1]:+.2f})")
 
     hot_threshold = np.percentile(nb_data[WBGT_VAR], REFERENCE_WBGT_PERCENTILE)
+    WBGT_SUPPORT["p95"] = float(hot_threshold)   # same threshold for projections and the 1940s comparison
     hot_mask = nb_data[WBGT_VAR] > hot_threshold
     hot_data = nb_data[hot_mask].copy()
 
@@ -1237,9 +1348,11 @@ if __name__ == "__main__":
         print(f"\nSensitivity sweep written → {sweep_path}")
 
         if not sweep_df.empty:
-            print("\ndeficit_pct by (indicator × df):")
-            print(sweep_df.pivot(index="indicator", columns="spline_df",
-                                 values="deficit_pct").round(2))
+            print("\nhot_deficit_pct (95% CI) by (indicator × df):")
+            sweep_df["hot_fmt"] = sweep_df.apply(
+                lambda r: f"{r.hot_deficit_pct:.2f} ({r.hot_ci_lo:.2f}, {r.hot_ci_hi:.2f})", axis=1
+            )
+            print(sweep_df.pivot(index="indicator", columns="spline_df", values="hot_fmt").to_string())
             print("\nΔAIC vs baseline (higher = weather model improves more):")
             print(sweep_df.pivot(index="indicator", columns="spline_df",
                                  values="delta_aic_vs_base").round(1))
@@ -1414,7 +1527,7 @@ if __name__ == "__main__":
             # Extreme-indices producer names it facility_id
             if "facility" not in clim.columns and "facility_id" in clim.columns:
                 clim = clim.rename(columns={"facility_id": "facility"})
-            clim["facility"] = clim["facility"].astype(str).str.strip()
+            clim["facility"] = clim["facility"].astype(str)   # not stripped: must match panel names exactly
             clim["date"] = clim["date"].dt.to_period("M").dt.to_timestamp()
 
             if WBGT_VAR not in clim.columns:
@@ -1435,6 +1548,7 @@ if __name__ == "__main__":
             return clim, None
         all_proj_summary = []
         all_annual_pooled = []
+        _reported_missing = set()
 
         for ssp in SSP_SCENARIOS:
             for tier in WBGT_MODELS:
@@ -1443,6 +1557,12 @@ if __name__ == "__main__":
                     print(f"  SKIP {ssp}/{tier}: missing {missing}")
                     continue
                 print(f"  {ssp}/{tier}: {len(clim):,} rows, {clim['facility'].nunique()} facilities")
+                _miss_inputs = clim[[WBGT_VAR, PRECIP_COL]].isna().any(axis=1)
+                _miss_by_month = _miss_inputs.groupby(clim["date"].dt.to_period("M")).mean()
+                _gap_months = _miss_by_month[_miss_by_month > 0.5].index.astype(str).tolist()
+                if _gap_months:
+                    print(f"  {ssp}/{tier}: WARNING climate inputs missing for {len(_gap_months)} months "
+                          f"({_gap_months[0]} to {_gap_months[-1]}); check the NASA download for this model")
 
                 for res in results:
                     ind = res["indicator"]
@@ -1458,6 +1578,12 @@ if __name__ == "__main__":
                     if df.empty:
                         print(f"    {ind}: no overlap — skipping")
                         continue
+                    if ind not in _reported_missing:
+                        _miss_facs = sorted(train_facs - set(clim["facility"]))
+                        if _miss_facs:
+                            print(f"    {ind}: {len(_miss_facs)} of {len(train_facs)} fitted facilities have no "
+                                  f"match in the projection file, e.g. {_miss_facs[:5]}")
+                        _reported_missing.add(ind)
 
                     # Merge zone metadata onto the projection frame
                     print(f"    {ind}: df cols = {list(df.columns)}")
@@ -1757,12 +1883,14 @@ if __name__ == "__main__":
     # ===========================================================================
     # COUNTERFACTUAL: peri-industrial ERA5 climate ("warming attribution")
     #
-    # Estimand: assuming the fitted 2016-2024 exposure-response holds, what
-    # would service delivery have been under peri-industrial (1941-1949) WBGT
-    # instead of observed WBGT, on the SAME set of facility-months?
-    #
-    # All comparisons are within-sample: two predictions on nb_data, one with
-    # observed WBGT, one with CF WBGT overlaid. mu_b (baseline) does not enter.
+    # Assuming the fitted 2016-2024 exposure-response holds, on the SAME set of
+    # facility-months (1941-1949 relabelled to 2016-2024):
+    #  (1) Hot months under each climate, both defined by TODAY's p95:
+    #      today = months whose observed WBGT > p95; 1940s = months whose 1940s
+    #      WBGT > p95. Deficit vs the no-WBGT model (mu_b), as in the main
+    #      analysis, plus total services lost and the share due to warming.
+    #  (2) Same facility-months, observed vs 1940s WBGT (1940s as reference):
+    #      overall, and in today's hot months.
     # ===========================================================================
     COUNTERFACTUAL = True
     CF_LABEL = "ERA5_periindustrial_1940_1949"
@@ -1794,7 +1922,7 @@ if __name__ == "__main__":
             print(f"  SKIP counterfactual: missing {cf_path}")
         else:
             cf = pd.read_csv(cf_path, parse_dates=["date"])
-            cf["facility"] = cf["facility"].astype(str).str.strip()
+            cf["facility"] = cf["facility"].astype(str)   # not stripped: must match panel names exactly
             cf["date"] = cf["date"].dt.to_period("M").dt.to_timestamp()
             for col in (WBGT_VAR,):
                 if col not in cf.columns:
@@ -1829,6 +1957,7 @@ if __name__ == "__main__":
                 spline_cols = res["_spline_cols"]
                 train_facs = set(res["_train_facs"])
                 model_wx = res["_model_wx"]
+                model_base = res["_model_base"]   # this indicator's no-WBGT model
                 support = res["_wbgt_support"]
 
                 lag_raw = [f"{WBGT_VAR}_lag{k}" for k in LAG_MONTHS] if SA_LAG else []
@@ -1919,93 +2048,96 @@ if __name__ == "__main__":
 
                 mu_hist = np.asarray(model_wx.predict(newdata=df_h, type="response"), dtype=float)
                 mu_cf = np.asarray(model_wx.predict(newdata=df_c, type="response"), dtype=float)
-                if len(mu_hist) != len(df_h) or len(mu_cf) != len(df_c):
+                mu_base = np.asarray(model_base.predict(newdata=df_h, type="response"), dtype=float)
+                if not (len(mu_hist) == len(mu_cf) == len(mu_base) == len(df_h)):
                     raise RuntimeError(f"[{ind}] counterfactual: prediction length mismatch")
 
-                ok = np.isfinite(mu_hist) & np.isfinite(mu_cf)
+                ok = np.isfinite(mu_hist) & np.isfinite(mu_cf) & np.isfinite(mu_base)
                 if not ok.all():
-                    print(f"    {ind}: {int((~ok).sum())} non-finite predictions dropped (both frames)")
+                    print(f"    {ind}: {int((~ok).sum())} non-finite predictions dropped (all frames)")
                 df_h = df_h.loc[ok].reset_index(drop=True)
                 df_c = df_c.loc[ok].reset_index(drop=True)
-                mu_hist, mu_cf = mu_hist[ok], mu_cf[ok]
+                mu_hist, mu_cf, mu_base = mu_hist[ok], mu_cf[ok], mu_base[ok]
                 if len(mu_hist) == 0:
                     continue
+                dists = df_h[CLUSTER_COL].values
+                hist_p95 = support["p95"]                       # today's 95th percentile
+                cf_years = df_h["year"] - YEAR_SHIFT            # original 1940s years used
 
-                # FIX 3: CF climate is the reference.
-                # deficit = 100 * (mu_cf - mu_hist) / mu_cf ; positive = lost to warming
-                def _stat(mh, mc):
-                    sh, sc = float(mh.sum()), float(mc.sum())
-                    return 100.0 * (sc - sh) / sc if sc > 0 else np.nan
+                def _pct(ref, alt):
+                    """100 * (ref - alt) / ref; positive = fewer services under `alt`."""
+                    sr, sa = float(ref.sum()), float(alt.sum())
+                    return 100.0 * (sr - sa) / sr if sr > 0 else np.nan
 
-                def _jack_ci(mh, mc, cl):
-                    pt = _stat(mh, mc)
-                    jack = np.array([_stat(mh[cl != c], mc[cl != c]) for c in np.unique(cl)])
-                    jack = jack[np.isfinite(jack)]
-                    if len(jack) < 2:
+                def _jack(ref, alt, cl):
+                    pt = _pct(ref, alt)
+                    reps = np.array([_pct(ref[cl != c], alt[cl != c]) for c in np.unique(cl)])
+                    reps = reps[np.isfinite(reps)]
+                    if len(reps) < 2:
                         return pt, np.nan, np.nan
-                    n = len(jack)
-                    se = np.sqrt((n - 1) / n * np.sum((jack - jack.mean()) ** 2))
+                    se = np.sqrt((len(reps) - 1) / len(reps) * np.sum((reps - reps.mean()) ** 2))
                     return pt, pt - 1.96 * se, pt + 1.96 * se
 
-                dists = df_h[CLUSTER_COL].values
+                NA3 = (np.nan, np.nan, np.nan)
 
-                # (a) OVERALL
-                deficit_overall, ci_lo_overall, ci_hi_overall = _jack_ci(mu_hist, mu_cf, dists)
+                # (1) Hot months under each climate, both above today's p95
+                hot_obs = df_h[WBGT_VAR].values > hist_p95
+                hot_cf = df_h[f"{WBGT_VAR}_cf"].values > hist_p95     # unclipped 1940s WBGT
+                obs_hot = _jack(mu_base[hot_obs], mu_hist[hot_obs], dists[hot_obs]) if hot_obs.sum() >= 10 else NA3
+                cf_hot = _jack(mu_base[hot_cf], mu_cf[hot_cf], dists[hot_cf]) if hot_cf.sum() >= 10 else NA3
+                lost_obs = float((mu_base - mu_hist)[hot_obs].sum())   # services lost in today's hot months
+                lost_cf = float((mu_base - mu_cf)[hot_cf].sum())       # services lost in 1940s hot months
+                share_warming = 1.0 - lost_cf / lost_obs if lost_obs != 0 else np.nan
 
-                # (b) HOT-MONTH: rows where OBSERVED WBGT > historical p95
-                hist_p95 = support["p95"]
-                hot_mask = df_h[WBGT_VAR].values > hist_p95
-                n_hot = int(hot_mask.sum())
-                if n_hot >= 10:
-                    deficit_hot, ci_lo_hot, ci_hi_hot = _jack_ci(
-                        mu_hist[hot_mask], mu_cf[hot_mask], dists[hot_mask]
-                    )
-                else:
-                    deficit_hot = ci_lo_hot = ci_hi_hot = np.nan
-                    print(f"    {ind}: only {n_hot} rows above historical p95 - skipping hot arm")
+                # (2) Same facility-months, observed vs 1940s WBGT (1940s = reference)
+                overall = _jack(mu_cf, mu_hist, dists)
+                attrib_hot = _jack(mu_cf[hot_obs], mu_hist[hot_obs], dists[hot_obs]) if hot_obs.sum() >= 10 else NA3
 
-                # (c) Descriptive: how the top of the WBGT distribution shifted
-                cf_p95 = float(np.percentile(df_c[WBGT_VAR].values, 95))  # post-clip
-                cf_p95_raw = float(np.percentile(df_h[f"{WBGT_VAR}_cf"].values, 95))
-                wbgt_p95_shift = hist_p95 - cf_p95_raw
+                # (3) Top of the WBGT distribution, both on the same rows
+                p95_today_rows = float(np.percentile(df_h[WBGT_VAR].values, 95))
+                p95_cf_rows = float(np.percentile(df_h[f"{WBGT_VAR}_cf"].values, 95))
 
-                cf_rows.append(
-                    {
-                        "indicator": ind,
-                        "scenario": CF_LABEL,
-                        "cf_years_original": f"{CF_ANALYSIS_START_ORIG}-{CF_ANALYSIS_END_ORIG}",
-                        "cf_years_relabelled": f"{CF_ANALYSIS_START_NEW}-{CF_ANALYSIS_END_NEW}",
-                        "n_rows": len(mu_hist),
-                        "n_rows_dropped_inputs": n_drop,
-                        "n_facilities": df_h["facility"].nunique(),
-                        "n_districts": df_h[CLUSTER_COL].nunique(),
-                        # (a) overall
-                        "deficit_pct_overall": deficit_overall,
-                        "overall_ci_lo": ci_lo_overall,
-                        "overall_ci_hi": ci_hi_overall,
-                        # (b) hot-month
-                        "hist_p95_wbgt": hist_p95,
-                        "n_hot_months": n_hot,
-                        "deficit_pct_hot": deficit_hot,
-                        "hot_ci_lo": ci_lo_hot,
-                        "hot_ci_hi": ci_hi_hot,
-                        # (c) distribution shift
-                        "cf_p95_wbgt_obs": cf_p95_raw,
-                        "cf_p95_wbgt_postclip": cf_p95,
-                        "wbgt_p95_shift_c": wbgt_p95_shift,
-                        "mean_wbgt_hist": float(df_h[WBGT_VAR].mean()),
-                        "mean_wbgt_cf_obs": float(df_h[f"{WBGT_VAR}_cf"].mean()),
-                        # clipping diagnostics
-                        "frac_cf_clipped_lo": clip_diag["frac_clipped_lo"],
-                        "frac_cf_clipped_hi": clip_diag["frac_clipped_hi"],
-                        "sa_lag": SA_LAG,
-                        "only_deficits": ONLY_DEFICITS,
-                    }
-                )
+                cf_rows.append({
+                    "indicator": ind,
+                    "scenario": CF_LABEL,
+                    "cf_years_used": f"{int(cf_years.min())}-{int(cf_years.max())}",
+                    "n_rows": len(mu_hist),
+                    "n_rows_dropped_inputs": n_drop,
+                    "n_facilities": df_h["facility"].nunique(),
+                    "n_clusters": df_h[CLUSTER_COL].nunique(),
+                    "hot_threshold": hist_p95,
+                    # (1) hot months under each climate
+                    "n_hot_today": int(hot_obs.sum()),
+                    "n_hot_1940s": int(hot_cf.sum()),
+                    "pct_hot_today": 100.0 * hot_obs.mean(),
+                    "pct_hot_1940s": 100.0 * hot_cf.mean(),
+                    "deficit_hot_today": obs_hot[0], "today_ci_lo": obs_hot[1], "today_ci_hi": obs_hot[2],
+                    "deficit_hot_1940s": cf_hot[0], "cf_ci_lo": cf_hot[1], "cf_ci_hi": cf_hot[2],
+                    "lost_hot_today": lost_obs,
+                    "lost_hot_1940s": lost_cf,
+                    "share_due_to_warming": share_warming,
+                    # (2) observed vs 1940s WBGT on the same facility-months
+                    "warming_overall_pct": overall[0], "overall_ci_lo": overall[1], "overall_ci_hi": overall[2],
+                    "warming_hot_pct": attrib_hot[0], "warming_hot_ci_lo": attrib_hot[1], "warming_hot_ci_hi": attrib_hot[2],
+                    # (3) distribution
+                    "p95_today_same_rows": p95_today_rows,
+                    "p95_1940s_same_rows": p95_cf_rows,
+                    "p95_shift_c": p95_today_rows - p95_cf_rows,
+                    "mean_wbgt_today": float(df_h[WBGT_VAR].mean()),
+                    "mean_wbgt_1940s": float(df_h[f"{WBGT_VAR}_cf"].mean()),
+                    "frac_cf_clipped_lo": clip_diag["frac_clipped_lo"],
+                    "frac_cf_clipped_hi": clip_diag["frac_clipped_hi"],
+                    "sa_lag": SA_LAG,
+                    "only_deficits": ONLY_DEFICITS,
+                })
                 print(
-                    f"    {ind}: overall={deficit_overall:+.2f}% [{ci_lo_overall:+.2f}, {ci_hi_overall:+.2f}]  "
-                    f"hot={deficit_hot:+.2f}% [{ci_lo_hot:+.2f}, {ci_hi_hot:+.2f}]  "
-                    f"p95 shift = {wbgt_p95_shift:+.2f}C (hist {hist_p95:.2f} vs cf {cf_p95_raw:.2f})"
+                    f"    {ind} [1940s years {int(cf_years.min())}-{int(cf_years.max())}]: "
+                    f"hot months today {int(hot_obs.sum())} ({100 * hot_obs.mean():.1f}%), "
+                    f"1940s {int(hot_cf.sum())} ({100 * hot_cf.mean():.1f}%) | "
+                    f"hot-month deficit today {obs_hot[0]:+.2f}% [{obs_hot[1]:+.2f}, {obs_hot[2]:+.2f}], "
+                    f"1940s {cf_hot[0]:+.2f}% [{cf_hot[1]:+.2f}, {cf_hot[2]:+.2f}] | "
+                    f"share of hot-month losses due to warming {100 * share_warming:.0f}% | "
+                    f"p95 {p95_today_rows:.2f} vs {p95_cf_rows:.2f}°C"
                 )
 
             if cf_rows:

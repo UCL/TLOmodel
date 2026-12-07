@@ -19,6 +19,17 @@ Outputs, per indicator (columns identical and identically ordered across the thr
 Plus, if CF_ENABLED:
     wbgt_monthly_mean_facility_{CF_LABEL}.csv           long: facility x date
     wbgt_extreme_indices_facility_{CF_LABEL}.csv        long: facility x date
+
+Plus (Dec 2026):
+    facility_name_mapping.csv    DHIS2 name (as used in the panels) -> registry name,
+                                 match type, grid cell, coordinates used. The model
+                                 script uses it to give each fitted facility its
+                                 registry facility's projected climate.
+    unmatched_facilities.csv     DHIS2 names that could not be matched.
+
+Changes (Dec 2026):
+  - EXCLUDE_ORGUNITS: drops org units that are not facilities (zones) before matching.
+  - Prints duplicate facility-months and the levels of Zonename.
 """
 
 import difflib
@@ -60,6 +71,10 @@ def _norm_dist(d):
     d = re.sub(r"\s*\bdho\b$", "", d).strip()   # drop trailing 'dho' (District Health Office)
     return {"blanytyre": "blantyre", "nkhatabay": "nkhata bay",
             "mzimba north": "mzimba", "mzimba south": "mzimba"}.get(d, d)
+
+# Org units that are not facilities (zone / district aggregates). Removed before
+# matching. "Central East Zone" was previously kept as a district-rule special case.
+EXCLUDE_ORGUNITS = ["Central East Zone"]
 
 # Which indicator columns to process. None = every column except the two
 # structural columns above. Set a list to restrict, e.g. ["anc1_coverage"].
@@ -118,8 +133,8 @@ ABBREVIATIONS = {
 # If these no longer appear in your DHIS2 org-unit names, leave empty and the
 # shapefile dependency is never touched.
 SPECIAL_CASES = {
-    "Central East Zone": "Nkhotakota",
-    "Central Hospital": "Lilongwe City",
+    # "Central East Zone" is a health zone, not a facility: now in EXCLUDE_ORGUNITS.
+    "Central Hospital": "Lilongwe City",   # ambiguous name (several central hospitals): check
 }
 
 # ---------------------------------------------------------------------------
@@ -134,6 +149,18 @@ for col in (DHIS2_FACILITY_COL, DHIS2_PERIOD_COL):
 dhis2[DHIS2_PERIOD_COL] = pd.to_datetime(dhis2[DHIS2_PERIOD_COL], errors="coerce")
 if dhis2[DHIS2_PERIOD_COL].isna().any():
     raise ValueError("Some period values didn't parse as dates in the wide panel")
+
+# --- Drop non-facility org units -------------------------------------------
+_excl = dhis2[DHIS2_FACILITY_COL].isin(EXCLUDE_ORGUNITS)
+if EXCLUDE_ORGUNITS:
+    print(f"Excluded non-facility org units: {int(_excl.sum())} rows "
+          f"({sorted(dhis2.loc[_excl, DHIS2_FACILITY_COL].unique())})")
+dhis2 = dhis2[~_excl].copy()
+
+# --- Duplicate facility-months (the per-indicator pivot keeps the first) -----
+_n_dup = int(dhis2.duplicated([DHIS2_FACILITY_COL, DHIS2_PERIOD_COL]).sum())
+if _n_dup:
+    print(f"⚠ {_n_dup} duplicate facility-month rows in the wide panel; the pivot keeps the first")
 
 indicator_cols = ([c for c in dhis2.columns
                    if c not in (DHIS2_FACILITY_COL, DHIS2_PERIOD_COL)]
@@ -268,6 +295,8 @@ matched_facilities = []            # matched, in first-seen order
 facility_name_mapping = {}         # reporting name -> registry name (or itself)
 unmatched_facilities = []
 match_stats = {"exact": 0, "fuzzy": 0, "special_case": 0, "failed": 0}
+facility_match_type = {}           # reporting name -> exact / exact_clean / fuzzy / special_case
+facility_coords_used = {}          # reporting name -> (lat, lon, source)
 
 print("\n" + "=" * 80)
 print("MATCHING FACILITIES (once, for all indicators)")
@@ -293,6 +322,8 @@ for reporting_facility in all_reporting_facilities:
         facility_grid_id[reporting_facility] = f"{_iy}_{_ix}"
         matched_facilities.append(reporting_facility)
         facility_name_mapping[reporting_facility] = reporting_facility
+        facility_match_type[reporting_facility] = "special_case"
+        facility_coords_used[reporting_facility] = (np.nan, np.nan, "district_rule")
         match_stats["special_case"] += 1
         print(f"★ SPECIAL: '{reporting_facility}' -> grid rule ({district})")
         continue
@@ -302,15 +333,18 @@ for reporting_facility in all_reporting_facilities:
     if reporting_facility in registry_dist.index:   # exact registry name (incl. collision renames)
         original_facility_name = reporting_facility
         match_stats["exact"] += 1
+        _mtype = "exact"
     elif reporting_clean in facilities_clean:
         original_facility_name = facilities_clean[reporting_clean]
         match_stats["exact"] += 1
+        _mtype = "exact_clean"
     else:
         close = difflib.get_close_matches(
             reporting_clean, facilities_clean.keys(), n=1, cutoff=FUZZY_CUTOFF)
         if close:
             original_facility_name = facilities_clean[close[0]]
             match_stats["fuzzy"] += 1
+            _mtype = "fuzzy"
             print(f"≈ FUZZY: '{reporting_facility}' -> '{original_facility_name}'")
 
     if original_facility_name is None:
@@ -336,9 +370,11 @@ for reporting_facility in all_reporting_facilities:
     # --- Coordinates: prefer the facility's OWN DHIS2 coordinates ----------
     if USE_DHIS2_COORDS and reporting_facility in coord_by_fac:
         lat_for_facility, long_for_facility = coord_by_fac[reporting_facility]
+        _csrc = "dhis2"
     else:
         lat_for_facility = facility_row["A109__Latitude"]
         long_for_facility = facility_row["A109__Longitude"]
+        _csrc = "registry"
 
     if pd.isna(lat_for_facility) or pd.isna(long_for_facility):
         unmatched_facilities.append(reporting_facility)
@@ -347,6 +383,8 @@ for reporting_facility in all_reporting_facilities:
 
     matched_facilities.append(reporting_facility)
     facility_name_mapping[reporting_facility] = original_facility_name
+    facility_match_type[reporting_facility] = _mtype
+    facility_coords_used[reporting_facility] = (float(lat_for_facility), float(long_for_facility), _csrc)
 
     # Nearest cell on the single WBGT/precip grid; all vars share it.
     iy = int(((lat_data - float(lat_for_facility)) ** 2).argmin())
@@ -361,6 +399,25 @@ print(f"\nMatched {len(matched_facilities)}/{len(all_reporting_facilities)} "
 if unmatched_facilities:
     print(f"Unmatched ({len(unmatched_facilities)}): {unmatched_facilities[:20]}"
           + (" ..." if len(unmatched_facilities) > 20 else ""))
+
+# --- Write the DHIS2 -> registry mapping (used by the model script) ---------
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+facility_map_df = pd.DataFrame({
+    "facility": matched_facilities,                                   # exactly as in the panels
+    "registry_name": [str(facility_name_mapping[f]).strip() for f in matched_facilities],
+    "match_type": [facility_match_type.get(f) for f in matched_facilities],
+    "grid_id": [facility_grid_id.get(f) for f in matched_facilities],
+    "lat_used": [facility_coords_used.get(f, (np.nan,) * 3)[0] for f in matched_facilities],
+    "lon_used": [facility_coords_used.get(f, (np.nan,) * 3)[1] for f in matched_facilities],
+    "coord_source": [facility_coords_used.get(f, (np.nan,) * 3)[2] for f in matched_facilities],
+    "dhis2_district": [rep_district.get(f) for f in matched_facilities],
+})
+facility_map_df.to_csv(os.path.join(OUTPUT_DIR, "facility_name_mapping.csv"), index=False)
+pd.DataFrame({"facility": unmatched_facilities}).to_csv(
+    os.path.join(OUTPUT_DIR, "unmatched_facilities.csv"), index=False)
+_n_renamed = int((facility_map_df["facility"].str.strip() != facility_map_df["registry_name"]).sum())
+print(f"Wrote facility_name_mapping.csv ({len(facility_map_df)} facilities; "
+      f"{_n_renamed} have a registry name different from their DHIS2 name)")
 
 # ---------------------------------------------------------------------------
 # Build full WBGT panels + covariate table — ONCE, for all matched facilities
@@ -393,6 +450,8 @@ facility_info_full["Dist"] = facility_info_full["Dist"].replace(
      "Nkhatabay": "Nkhata Bay",
      "Mzimba North": "Mzimba",
      "Mzimba South": "Mzimba"})
+print("Zonename levels (used for the zone-by-year fixed effects): "
+      f"{facility_info_full['Zonename'].value_counts(dropna=False).to_dict()}")
 
 # minimum distance uses the FULL matched set (nearest neighbour among all
 # matched facilities, not just one indicator's reporters).

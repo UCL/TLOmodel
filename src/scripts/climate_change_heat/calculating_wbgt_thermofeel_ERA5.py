@@ -72,7 +72,8 @@ if YEAR_START < 2000:
     OUT_DIR = Path("/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/ERA5/Periindustrial")
 
 else:
-    PERIOD_LABEL = ""
+    PERIOD_LABEL = "historical"   # panel builder reads wbgt_*_ERA5_historical.nc
+    # NOTE: DATA_DIR above points at the peri-industrial inputs; change it for a historical run.
 VAR_FILES = {
     "t2m": "2m_temperature",           "d2m": "2m_dewpoint_temperature",
     "u10": "10m_u_component_of_wind",  "v10": "10m_v_component_of_wind",

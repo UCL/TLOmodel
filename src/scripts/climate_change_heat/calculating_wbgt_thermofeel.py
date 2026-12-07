@@ -61,17 +61,17 @@ MISSING_VALUE = np.nan
 # Configuration
 # ============================================================================
 
-DATA_DIR = Path(
-    "/Users/rachelmurray-watson/Documents/Heat_data/NASA_GDDP-CMIP6/Combined"
-)
+DATA_DIR = Path("/Users/rachelmurray-watson/Documents/Heat_data/NASA_GDDP-CMIP6")
 
 OUT_DIR = Path(
     "/Users/rachelmurray-watson/Documents/Heat_data/Thermofeel_WBGT/NASA_GDDP_CMIP6"
 )
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-SCENARIOS = ["ssp245"]
-YEAR_START = 2025
+SCENARIOS = ["ssp126", "ssp245", "ssp585"]
+# File label of the combined inputs (collate_NASA_nc_files.py writes *_2024_2040.nc,
+# which hold 2024-2041). Outputs carry the same label.
+YEAR_START = 2024
 YEAR_END = 2040
 
 # Variables needed for WBGT calculation
@@ -653,12 +653,20 @@ def calculate_wbgt_for_model(model_dir, scenario, year_start, year_end):
     hurs = variables["hurs"]
     rsds = variables["rsds"]
     sfcwind = variables["sfcWind"]
-    tas_times = set(tas.indexes["time"].values)
-    wind_times = set(sfcwind.indexes["time"].values)
-
-    missing_from_wind = sorted(tas_times - wind_times)
-    print(f"{len(missing_from_wind)} dates missing from sfcWind")
-    print(missing_from_wind[:10], "...", missing_from_wind[-10:])
+    # Align the variables used below on time. Timesteps are read by position
+    # (isel), so a variable with an extra or missing year would otherwise be
+    # paired with the wrong days. huss/rlds are not used, so they are left out.
+    use = [v for v in REQUIRED_VARS + ["ps"] if v in variables]
+    aligned = xr.align(*[variables[v] for v in use], join="inner", exclude={"lat", "lon"})
+    for v, da in zip(use, aligned):
+        n_drop = variables[v].sizes["time"] - da.sizes["time"]
+        if n_drop:
+            print(f"    {v}: dropped {n_drop} days not present in every required variable")
+        variables[v] = da
+    tas = variables["tas"]
+    hurs = variables["hurs"]
+    rsds = variables["rsds"]
+    sfcwind = variables["sfcWind"]
     # Pressure: use ps if available, otherwise assume 850 hPa (typical for Malawi elevation)
     if "ps" in variables:
         ps_hpa = variables["ps"] / 100.0  # Convert Pa to hPa
