@@ -26,7 +26,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 
 OUT_DIR = "/Users/rachelmurray-watson/Documents/Heat_data/Model_outputs/"
-WBGT_VAR = "wbgt5x_day"
+WBGT_VAR = "wbgt_day"
 LAG_SUFFIX = "_with_lags"
 paths = sorted(Path(OUT_DIR).glob(f"exposure_response_curve_*_{WBGT_VAR}{LAG_SUFFIX}.csv"))
 # assert paths, "no per-indicator curve files found"
@@ -1863,92 +1863,51 @@ def plot_reference_period_contrast(
     wbgt_var: str = None,
     cf_label: str = CF_LABEL,
 ) -> str:
-    """Warming attribution set against what actually happened.
+    """Hot-month deficit under the 2016-2024 climate vs the 1941-1949 climate.
 
-    Panel (a): per indicator, two markers on one row --
-        * observed hot-month deficit (from the main model summary)
-        * hot-month deficit attributable to the 1940s -> 2016-24 warming shift
-          (from the counterfactual summary)
-      The gap between them is the share of the observed deficit NOT explained
-      by long-run warming (i.e., attributable to variability, non-heat drivers,
-      or the residual exposure-response beyond the periindustrial contrast).
-
-    Panel (b): WBGT p95 shift (deg C) driving the attribution.
-
-    Positive = services lost. Reads:
-      counterfactual_summary_{cf_label}_{WBGT_VAR}{SUFFIX}{LAG_SUFFIX}.csv
-      {observed_summary_name}
+    Both use hot months defined by the 2016-2024 95th percentile, on the same
+    facility-months (1940s years relabelled). Reads the columns written by the
+    model script's counterfactual block:
+      deficit_hot_today, today_ci_lo, today_ci_hi,
+      deficit_hot_1940s, cf_ci_lo, cf_ci_hi
+    Positive = services lost. results_df is not used (kept so the call in main works).
     """
     out_dir = out_dir or OUT_DIR
     wbgt_var = wbgt_var or WBGT_VAR
 
-    cf_path  = f"{out_dir}counterfactual_summary_{cf_label}_{wbgt_var}{SUFFIX}{LAG_SUFFIX}.csv"
+    cf_path = f"{out_dir}counterfactual_summary_{cf_label}_{wbgt_var}{SUFFIX}{LAG_SUFFIX}.csv"
+    cf = pd.read_csv(_require(cf_path))
+    need = ["indicator", "deficit_hot_today", "today_ci_lo", "today_ci_hi",
+            "deficit_hot_1940s", "cf_ci_lo", "cf_ci_hi"]
+    missing = [c for c in need if c not in cf.columns]
+    if missing:
+        raise KeyError(f"{cf_path}: missing columns {missing}; rerun the model script")
 
-    cf  = pd.read_csv(cf_path)
-    obs = results_df.copy()
-    # Standardise obs column names (whichever your summary uses)
-    obs = obs.rename(columns={
-        "hot_deficit_pct": "obs_hot",
-        "hot_ci_lo":       "obs_hot_lo",
-        "hot_ci_hi":       "obs_hot_hi",
-    })
-    cf  = cf.rename(columns={
-        "deficit_pct_hot": "cf_hot",
-        "hot_ci_lo":       "cf_hot_lo",
-        "hot_ci_hi":       "cf_hot_hi",
-    })
-
-    df = (cf.merge(obs[["indicator", "obs_hot", "obs_hot_lo", "obs_hot_hi"]],
-                   on="indicator", how="inner")
-            .query("indicator in @fitted")
-            .copy())
+    df = (cf[cf["indicator"].isin(fitted)]
+          .sort_values("deficit_hot_today")
+          .reset_index(drop=True))
     if df.empty:
         print("  no matching indicators")
         return ""
-
-    # Share of observed explained by warming (informational; sign-aware)
-    df["share_explained_pct"] = np.where(
-        df["obs_hot"].abs() > 1e-9,
-        100.0 * df["cf_hot"] / df["obs_hot"],
-        np.nan,
-    )
-
-    df = df.sort_values("obs_hot").reset_index(drop=True)
     y = np.arange(len(df))
 
     contrast_path = f"{out_dir}reference_period_contrast_vs_observed_{cf_label}_{wbgt_var}.csv"
     df.to_csv(contrast_path, index=False)
 
-    fig, ax_def = plt.subplots(
-        1,
-        1,
-        figsize=(9, max(4, 0.55 * len(df) + 1.5)),
-    )
-    # -------- (a) Observed vs warming-attributable, hot months ----------
-    # Observed (dark red circles)
-    for i, r in df.iterrows():
-        if pd.notna(r.get("obs_hot_lo")) and pd.notna(r.get("obs_hot_hi")):
-            ax_def.plot([r["obs_hot_lo"], r["obs_hot_hi"]], [i, i],
-                        color=CF_COLOURS["observed"], lw=1.4, alpha=0.75, zorder=1)
-    ax_def.scatter(df["obs_hot"], y, color=CF_COLOURS["observed"],
-                   s=55, zorder=3, edgecolor="white", linewidth=0.6,
-                   label="Observed hot-month deficit")
-
-    # Attributed to warming (blue diamonds)
-    for i, r in df.iterrows():
-        if pd.notna(r.get("cf_hot_lo")) and pd.notna(r.get("cf_hot_hi")):
-            ax_def.plot([r["cf_hot_lo"], r["cf_hot_hi"]], [i, i],
-                        color=CF_COLOURS["attributed"], lw=1.4, alpha=0.75, zorder=1)
-    ax_def.scatter(df["cf_hot"], y, color=CF_COLOURS["attributed"],
-                   s=55, zorder=3, edgecolor="white", linewidth=0.6, marker="D",
-                   label="Historical")
+    fig, ax_def = plt.subplots(1, 1, figsize=(9, max(4, 0.55 * len(df) + 1.5)))
+    series = [
+        ("deficit_hot_today", "today_ci_lo", "today_ci_hi", CF_COLOURS["observed"], "o", "2016\u20132024 climate"),
+        ("deficit_hot_1940s", "cf_ci_lo", "cf_ci_hi", CF_COLOURS["attributed"], "D", "1941\u20131949 climate"),
+    ]
+    for col, lo, hi, colour, marker, label in series:
+        ax_def.hlines(y, df[lo], df[hi], color=colour, lw=1.4, alpha=0.75, zorder=1)
+        ax_def.scatter(df[col], y, color=colour, marker=marker, s=55, zorder=3,
+                       edgecolor="white", linewidth=0.6, label=label)
 
     ax_def.axvline(0, color="black", ls="--", lw=0.9)
     ax_def.set_yticks(y)
     ax_def.set_yticklabels([_label(i) for i in df["indicator"]], fontsize=9)
-    ax_def.set_xlabel("Hot-month deficit (% of expected services)",
-                       fontsize=9)
-
+    ax_def.set_xlabel("Hot-month deficit (% of expected services)", fontsize=9)
     ax_def.grid(axis="x", ls=":", alpha=0.4)
     ax_def.legend(loc="lower right", fontsize=8, frameon=False)
     plt.tight_layout()

@@ -76,6 +76,10 @@ OUT_DIR.mkdir(exist_ok=True)
 
 FACILITY_INFO = Path("/Users/rachelmurray-watson/PycharmProjects/TLOmodel/"
                      "resources/climate_change_impacts/facilities_with_lat_long_region.csv")
+# DHIS2 name -> registry name, written by the ERA5 panel builder. The WBGT projection
+# files now use DHIS2 names, so their districts are looked up through this file.
+FACILITY_MAP_CSV = Path("/Users/rachelmurray-watson/Documents/Heat_data/"
+                        "Thermofeel_WBGT/Indices/facility_name_mapping.csv")
 
 DISTRICT_NORMALISATIONS = {
     "Blanytyre":    "Blantyre",
@@ -114,6 +118,17 @@ def load_facility_to_district():
     s = s.replace(DISTRICT_NORMALISATIONS)
     # Facilities missing from the registry
     s = pd.concat([s, pd.Series(FACILITY_DISTRICT_OVERRIDES)])
+    # WBGT facilities are named as in DHIS2: give each its registry facility's district
+    if FACILITY_MAP_CSV.exists():
+        fmap = pd.read_csv(FACILITY_MAP_CSV, usecols=["facility", "registry_name"])
+        fmap["District"] = fmap["registry_name"].map(s[~s.index.duplicated()])
+        alias = fmap.dropna(subset=["District"])
+        alias = alias[~alias["facility"].isin(s.index)]
+        s = pd.concat([s, alias.set_index("facility")["District"]])
+        print(f"District lookup: added {len(alias)} DHIS2 facility names via {FACILITY_MAP_CSV.name}")
+    else:
+        print(f"[warn] {FACILITY_MAP_CSV} not found: WBGT facilities named differently "
+              f"from the registry will be excluded from district rates")
     return s
 
 
