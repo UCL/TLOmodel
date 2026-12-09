@@ -131,19 +131,25 @@ class EffectOfEachHBP(BaseScenario):
              "Tb_Treatment"]
         )
 
-        TLO_HBP = (
-             [
-              "Contraception_Routine",
-              "Epi_Childhood_MeaslesRubella",
-              "Hiv_Prevention_Infant",
-              "Hiv_Treatment",
-              "Malaria_Treatment_Complicated",
-              "Measles_Treatment",
-              "Schisto_MDA",
-              "Undernutrition_Feeding_Inpatient",
-              "Undernutrition_Feeding_Outpatient",
-              "Undernutrition_Feeding_Supplementary"]
-        )
+        TLO_HBP = [
+            "Alri_Pneumonia_Treatment_Outpatient",
+            "AntenatalCare_Outpatient",
+            "CardioMetabolicDisorders_Treatment",
+            "Contraception_Routine",
+            "Diarrhoea_Treatment_Inpatient",
+            "Diarrhoea_Treatment_Outpatient",
+            "Epi_Childhood_MeaslesRubella",
+            "Hiv_Prevention_Infant",
+            "Hiv_Treatment",
+            "Malaria_Treatment_Complicated",
+            "Measles_Treatment",
+            "PostnatalCare_Maternal",
+            "PostnatalCare_Neonatal",
+            "Schisto_MDA",
+            "Undernutrition_Feeding_Inpatient",
+            "Undernutrition_Feeding_Outpatient",
+            "Undernutrition_Feeding_Supplementary",
+        ]
 
         scenario_definitions = ScenarioDefinitions()
         service_availability = dict({"LIT_HBP": LIT_HBP, "TLO_HBP": TLO_HBP})
