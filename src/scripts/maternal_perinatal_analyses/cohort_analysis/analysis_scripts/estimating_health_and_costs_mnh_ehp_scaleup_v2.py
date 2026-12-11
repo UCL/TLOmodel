@@ -1522,7 +1522,7 @@ figure_S1_and_S2_heatmap(dalys_averted_by_cause_df,
                                              'DALYs averted by cause and intervention scenario',
                                              'fig_S2_diff_in_dalys_by_cause_heatmap', True)
 
-#  =================================== TABLE 3 - ECONOMIC EVALUATION  =================================================
+#  =================================== TABLE 2 - ECONOMIC EVALUATION  =================================================
 # Here we estimate the incremental cost for each scenario compared to the baseline
 
 # 1.) --------------------------- Estimate incremental costs due to use of MNH consumables ----------------------------
@@ -1971,38 +1971,20 @@ cost_per_daly_averted_summ = summarise_cost_per_daly_averted(
     dalys_outcomes_df,
 )
 
-#  --------------------------------------- MAXIMUM ABILITY TO PAY -----------------------------------------------------
-def summarise_maximum_ability_to_pay(dalys_averted, cost_effectiveness_value):
-    """Summarise maximum incremental spending by DALY outcome and draw."""
-    summaries = {}
-
-    for outcome, dalys in dalys_averted.iterrows():
-        # Rows are draws, columns are paired runs.
-        max_spending = dalys.unstack("run") * cost_effectiveness_value
-        summaries[outcome] = summarise_cost_data(max_spending, _interval="ci")
-
-    result = pd.concat(summaries)
-    result.index = result.index.set_names(["outcome", "draw"])
-    return result
-
-# TODO: review cost effectivness value
-max_ability_to_pay_summ = summarise_maximum_ability_to_pay(
-    dalys_outcomes_df,
-    cost_effectiveness_value=63,
-)
 #  ------------------------------------------ GENERATE TABLE ----------------------------------------------------------
 def build_cost_effectiveness_table(
     cost_summary,
     cost_per_daly_summary,
-    max_pay_summary,
     draw_labels,
     *,
-    max_pay_outcome="total_dalys_averted",
+    decimal_places=2,
+    thousands_separator=True,
 ):
     cost_per_daly_columns = {
         "total_dalys_averted": "Cost per all-cause DALY averted",
         "adj_dalys_averted": "Cost per all-cause DALY averted incl. pregnancy loss",
         "mat_neo_dalys_averted": "Cost per maternal and neonatal DALY averted",
+        "mat_neo_stillbirth_dalys_averted": "Cost per maternal and perinatal DALY averted",
     }
 
     estimates = [
@@ -2011,32 +1993,342 @@ def build_cost_effectiveness_table(
             (label, cost_per_daly_summary.xs(outcome, level="outcome"))
             for outcome, label in cost_per_daly_columns.items()
         ],
-        ("Maximum ability to pay", max_pay_summary.xs(max_pay_outcome, level="outcome")),
     ]
 
+    def format_value(value):
+        if pd.isna(value):
+            return "—"
+
+        separator = "," if thousands_separator else ""
+
+        if decimal_places is None:
+            return format(value, separator)
+
+        return f"{value:{separator}.{decimal_places}f}"
+
+    def format_estimate(row):
+        mean = format_value(row["mean"])
+        lower = format_value(row["lower"])
+        upper = format_value(row["upper"])
+
+        # Identify uncertainty intervals that exclude zero
+        excludes_zero = (
+            pd.notna(row["mean"])
+            and pd.notna(row["lower"])
+            and pd.notna(row["upper"])
+            and (row["lower"] > 0 or row["upper"] < 0)
+        )
+
+        marker = "*" if excludes_zero else ""
+
+        return f"{mean}{marker} ({lower}, {upper})"
+
     draws = cost_summary.sort_index().index
+
     table = pd.DataFrame(
         {"Scenario": [draw_labels.get(draw, str(draw)) for draw in draws]},
         index=draws,
     )
 
     for label, summary in estimates:
-        table[f"{label} (USD)"] = summary["mean"]
-        table[f"{label}, 95% CI lower (USD)"] = summary["lower"]
-        table[f"{label}, 95% CI upper (USD)"] = summary["upper"]
+        table[f"{label} (USD)"] = (
+            summary.reindex(draws)
+            .apply(format_estimate, axis=1)
+        )
 
     return table.reset_index(drop=True)
-
 
 cost_effectiveness_table = build_cost_effectiveness_table(
     incremental_mnh_costs_summ,
     cost_per_daly_averted_summ,
-    max_ability_to_pay_summ,
     draw_labels,
+    decimal_places=2,
+    thousands_separator=True,
 )
 
 cost_effectiveness_table.to_csv(
     f"{g_path}/cost_effectiveness_table.csv",
     index=False,
-    float_format="%.2f",
 )
+
+#  -----------------------------------FIGURE 3 - MAXIMUM ABILITY TO PAY -----------------------------------------------
+total_health_expenditure_2026 = 1134576082.76915
+
+def summarise_maximum_ability_to_pay(dalys_averted, cost_effectiveness_value):
+    """Summarise maximum incremental spending by DALY outcome and draw."""
+    summaries = {}
+
+    for outcome, dalys in dalys_averted.iterrows():
+        # Rows are draws, FF are paired runs.
+        max_spending = dalys.unstack("run") * cost_effectiveness_value
+        summaries[outcome] = summarise_cost_data(max_spending, _interval="ci")
+
+    result = pd.concat(summaries)
+    result.index = result.index.set_names(["outcome", "draw"])
+    return result
+
+def calculate_max_pay_proportion(
+    max_pay_summary,
+    total_health_expenditure,
+):
+    """Express maximum ability to pay as a percentage of health expenditure."""
+
+    if not np.isfinite(total_health_expenditure) or total_health_expenditure <= 0:
+        raise ValueError("Total health expenditure must be positive and finite.")
+
+    result = max_pay_summary.copy()
+
+    for stat in ["mean", "lower", "upper"]:
+        result[f"{stat}_pct"] = (
+            result[stat] / total_health_expenditure
+        ) * 100
+
+    return result
+
+# TODO: review cost effectivness value
+max_ability_to_pay_summ = summarise_maximum_ability_to_pay(
+    dalys_outcomes_df,
+    cost_effectiveness_value=62.3,
+)
+
+max_ability_to_pay_summ = calculate_max_pay_proportion(
+    max_ability_to_pay_summ,
+    total_health_expenditure_2026,
+)
+
+def produce_fig_3(
+    save_title,
+    max_pay_summary,
+    total_health_expenditure,
+    *,
+    exclude_intervals_including_zero=True,
+    percentage_decimal_places=2,
+):
+    from matplotlib.patches import Patch
+    from matplotlib.ticker import FuncFormatter
+
+    outcome_labels = {
+        "total_dalys_averted": "Total DALYs",
+        "adj_dalys_averted": "Adjusted DALYs",
+        "mat_neo_dalys_averted": "Maternal & neonatal DALYs",
+        "mat_neo_stillbirth_dalys_averted": "Maternal & perinatal DALYs",
+    }
+
+    colors = {
+        "Total DALYs": "#52796F",
+        "Adjusted DALYs": "#D4A373",
+        "Maternal & neonatal DALYs": "#6B7A99",
+        "Maternal & perinatal DALYs": "#B77B6C",
+    }
+
+    # Calculate percentages of total health expenditure
+    summary = calculate_max_pay_proportion(
+        max_pay_summary,
+        total_health_expenditure,
+    )
+
+    # Retain only the specified DALY outcomes
+    summary = summary.loc[
+        summary.index.get_level_values("outcome").isin(outcome_labels)
+    ].copy()
+
+    # Remove missing or non-finite estimates
+    valid = np.isfinite(
+        summary[["mean", "lower", "upper"]]
+    ).all(axis=1)
+
+    # Optionally exclude estimates with intervals including zero
+    if exclude_intervals_including_zero:
+        valid &= (
+            (summary["mean"] > 0)
+            & (summary["lower"] > 0)
+            & (summary["upper"] > 0)
+        )
+
+    summary = summary.loc[valid]
+
+    if summary.empty:
+        raise ValueError("No valid estimates available for plotting.")
+
+    # Identify scenarios with at least one valid estimate
+    draws = sorted(
+        summary.index.get_level_values("draw").unique()
+    )
+
+    fig, ax = plt.subplots(figsize=(16, 7))
+
+    bar_width = 0.19
+    x = np.arange(len(draws))
+
+    def format_value(value):
+        sign = "-" if value < 0 else ""
+        value = abs(value)
+
+        if value >= 1e9:
+            return f"{sign}${value / 1e9:.1f}B"
+        elif value >= 1e6:
+            return f"{sign}${value / 1e6:.1f}M"
+        elif value >= 1e3:
+            return f"{sign}${value / 1e3:.0f}K"
+
+        return f"{sign}${value:.0f}"
+
+    # Plot each scenario individually
+    for scenario_idx, draw in enumerate(draws):
+
+        scenario_data = summary.xs(draw, level="draw")
+
+        available = [
+            outcome
+            for outcome in outcome_labels
+            if outcome in scenario_data.index
+        ]
+
+        n_bars = len(available)
+
+        # Centre available bars within each scenario
+        offsets = (
+            np.arange(n_bars) - (n_bars - 1) / 2
+        ) * bar_width
+
+        for offset, outcome in zip(offsets, available):
+
+            row = scenario_data.loc[outcome]
+            label = outcome_labels[outcome]
+
+            value = row["mean"]
+            lower = row["lower"]
+            upper = row["upper"]
+            percentage = row["mean_pct"]
+
+            bar_position = x[scenario_idx] + offset
+
+            # Asymmetric uncertainty intervals
+            yerr = np.array([
+                [value - lower],
+                [upper - value],
+            ])
+
+            ax.bar(
+                bar_position,
+                value,
+                width=bar_width,
+                color=colors[label],
+                alpha=0.9,
+                yerr=yerr,
+                error_kw={
+                    "ecolor": "#444444",
+                    "elinewidth": 0.8,
+                    "capsize": 2,
+                    "capthick": 0.8,
+                },
+            )
+
+            # Monetary value and percentage of health expenditure
+            annotation = (
+                f"{format_value(value)} "
+                f"({percentage:.{percentage_decimal_places}f}%)"
+            )
+
+            ax.annotate(
+                annotation,
+                xy=(bar_position, upper),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+                rotation=90,
+            )
+
+    # Scenario labels
+    ax.set_xticks(x)
+
+    ax.set_xticklabels(
+        [draw_labels.get(draw, str(draw)) for draw in draws],
+        rotation=45,
+        ha="right",
+    )
+
+    ax.set_xlabel("Scenario")
+    ax.set_ylabel("Maximum incremental spending (USD)")
+
+    ax.set_title(
+        "Maximum incremental spending based on DALYs averted"
+    )
+
+    # Primary y-axis: monetary values
+    ax.yaxis.set_major_formatter(
+        FuncFormatter(lambda value, _: format_value(value))
+    )
+
+    # Secondary y-axis: percentage of total health expenditure
+    def usd_to_percentage(value):
+        return value / total_health_expenditure * 100
+
+    def percentage_to_usd(value):
+        return value / 100 * total_health_expenditure
+
+    secax = ax.secondary_yaxis(
+        "right",
+        functions=(usd_to_percentage, percentage_to_usd),
+    )
+
+    secax.set_ylabel("Percentage of total health expenditure (2026)")
+
+    secax.yaxis.set_major_formatter(
+        FuncFormatter(lambda value, _: f"{value:.1f}%")
+    )
+
+    # Construct legend independently
+    legend_handles = [
+        Patch(facecolor=color, label=label)
+        for label, color in colors.items()
+    ]
+
+    ax.legend(
+        handles=legend_handles,
+        frameon=False,
+        loc="upper left",
+        ncol=2,
+    )
+
+    ax.spines[["top", "right"]].set_visible(False)
+
+    ax.grid(axis="y", alpha=0.2)
+    ax.set_axisbelow(True)
+    ax.axhline(0, color="#444444", linewidth=0.8)
+
+    # Provide headroom for error bars and annotations
+    ymin = min(0, summary["lower"].min())
+    ymax = max(0, summary["upper"].max())
+    yrange = ymax - ymin
+
+    if yrange == 0:
+        yrange = 1
+
+    ax.set_ylim(
+        ymin - (yrange * 0.05 if ymin < 0 else 0),
+        ymax + yrange * 0.35,
+    )
+
+    plt.tight_layout()
+
+    plt.savefig(
+        f"{g_path}/{save_title}.png",
+        bbox_inches="tight",
+        dpi=300,
+    )
+
+    plt.show()
+
+    return summary
+
+max_pay_plot_data = produce_fig_3(
+    save_title="figure_3_max_ab_to_pay",
+    max_pay_summary=max_ability_to_pay_summ,
+    total_health_expenditure=total_health_expenditure_2026,
+    exclude_intervals_including_zero=True,
+    percentage_decimal_places=2,
+)
+
