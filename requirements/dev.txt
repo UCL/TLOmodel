@@ -45,6 +45,8 @@ cachetools==5.3.1
 certifi==2023.7.22
     # via
     #   msrest
+    #   pyogrio
+    #   pyproj
     #   requests
 cffi==1.15.1
     # via cryptography
@@ -57,11 +59,18 @@ click==8.1.7
     #   pip-tools
     #   tlo (pyproject.toml)
 colorama==0.4.6
-    # via tox
+    # via
+    #   build
+    #   click
+    #   pylint
+    #   pytest
+    #   tox
 contourpy==1.1.1
     # via matplotlib
 coverage[toml]==7.3.1
-    # via pytest-cov
+    # via
+    #   coverage
+    #   pytest-cov
 cryptography==41.0.3
     # via
     #   adal
@@ -88,6 +97,8 @@ filelock==3.12.4
     #   virtualenv
 fonttools==4.42.1
     # via matplotlib
+geopandas==1.1.4
+    # via tlo (pyproject.toml)
 gitdb==4.0.10
     # via gitpython
 gitpython==3.1.36
@@ -126,9 +137,12 @@ msrestazure==0.6.4
 numpy==1.24.4
     # via
     #   contourpy
+    #   geopandas
     #   matplotlib
     #   pandas
+    #   pyogrio
     #   scipy
+    #   shapely
     #   tlo (pyproject.toml)
 oauthlib==3.2.2
     # via requests-oauthlib
@@ -137,12 +151,16 @@ openpyxl==3.1.0
 packaging==23.1
     # via
     #   build
+    #   geopandas
     #   matplotlib
+    #   pyogrio
     #   pyproject-api
     #   pytest
     #   tox
 pandas==2.0.3
-    # via tlo (pyproject.toml)
+    # via
+    #   geopandas
+    #   tlo (pyproject.toml)
 pillow==10.0.1
     # via matplotlib
 pip-tools==7.3.0
@@ -168,10 +186,15 @@ pyjwt[crypto]==2.8.0
     # via
     #   adal
     #   msal
+    #   pyjwt
 pylint==3.0.1
     # via tlo (pyproject.toml)
+pyogrio==0.13.0
+    # via geopandas
 pyparsing==3.1.1
     # via matplotlib
+pyproj==3.7.2
+    # via geopandas
 pyproject-api==1.6.1
     # via tox
 pyproject-hooks==1.0.0
@@ -197,6 +220,8 @@ python-dateutil==2.8.2
     #   pandas
 pytz==2023.3.post1
     # via pandas
+pywin32==312
+    # via portalocker
 requests==2.31.0
     # via
     #   adal
@@ -210,6 +235,8 @@ ruff==0.12.11
     # via tlo (pyproject.toml)
 scipy==1.10.1
     # via tlo (pyproject.toml)
+shapely==2.1.2
+    # via geopandas
 six==1.16.0
     # via
     #   azure-core
