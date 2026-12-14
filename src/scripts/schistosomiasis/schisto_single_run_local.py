@@ -1,11 +1,15 @@
 """This file is an edited and updated version of the file `schisto_analysis.py` and has been created to allow a check
 that the model is working as originally intended."""
 
+import pickle
 import warnings
 from pathlib import Path
 
+import matplotlib.pyplot as plt
+import pandas as pd
+
 from tlo import Date, Simulation, logging
-from tlo.analysis.utils import parse_log_file
+from tlo.analysis.utils import parse_log_file, unflatten_flattened_multi_index_in_logging
 from tlo.methods import (
     demography,
     enhanced_lifestyle,
@@ -42,17 +46,17 @@ def run_simulation(popsize,
                    mda_execute,
                    single_district):
     start_date = Date(2010, 1, 1)
-    end_date = Date(2024, 12, 31)
+    end_date = Date(2012, 12, 31)
     # For logging
     custom_levels = {
         "*": logging.WARNING,
         "tlo.methods.schisto": logging.INFO,
         "tlo.methods.healthsystem.summary": logging.INFO,
-        "tlo.methods.healthburden": logging.INFO,
-        "tlo.methods.hiv": logging.INFO,
-        "tlo.methods.alri": logging.INFO,
-        "tlo.methods.diarrhoea": logging.INFO,
-        "tlo.methods.bladder_cancer": logging.INFO,
+        # "tlo.methods.healthburden": logging.INFO,
+        # "tlo.methods.hiv": logging.INFO,
+        # "tlo.methods.alri": logging.INFO,
+        # "tlo.methods.diarrhoea": logging.INFO,
+        # "tlo.methods.bladder_cancer": logging.INFO,
         "tlo.methods.enhanced_lifestyle": logging.INFO,
     }
 
@@ -72,8 +76,8 @@ def run_simulation(popsize,
                  )
 
     # Override schisto parameters
-    sim.modules["Schisto"].parameters["mda_execute"] = mda_execute
-    sim.modules["Schisto"].parameters["single_district"] = single_district
+    # sim.modules["Schisto"].parameters["mda_execute"] = mda_execute
+    # sim.modules["Schisto"].parameters["single_district"] = single_district
     # sim.modules["Schisto"].parameters["calibration_scenario"] = 0
     # sim.modules["Schisto"].parameters["scaleup_WASH"] = 0.0  # 1.0=True
     # sim.modules["Schisto"].parameters["scaleup_WASH_start_year"] = 2011
@@ -92,7 +96,7 @@ def run_simulation(popsize,
     return sim, output
 
 # update these parameters
-sim, output = run_simulation(popsize=4000,
+sim, output = run_simulation(popsize=2_000,
                              equal_allocation_by_district=True,
                              hs_disable_and_reject_all=False,  # if True, no HSIs run
                              mda_execute=True,
@@ -100,13 +104,38 @@ sim, output = run_simulation(popsize=4000,
 
 # %% Extract and process the `pd.DataFrame`s needed - if running locally
 
-# with open(outputpath / "test_run.pickle", "wb") as f:
-#     # Pickle the 'data' dictionary using the highest protocol available.
-#     pickle.dump(dict(output), f, pickle.HIGHEST_PROTOCOL)
+with open(outputpath / "test_run.pickle", "wb") as f:
+    # Pickle the 'data' dictionary using the highest protocol available.
+    pickle.dump(dict(output), f, pickle.HIGHEST_PROTOCOL)
 
-# # load the results
-# with open(outputpath / "test_run.pickle", "rb") as f:
-#     output = pickle.load(f)
+# load the results
+with open(outputpath / "test_run.pickle", "rb") as f:
+    output = pickle.load(f)
+
+
+def plot_prevalence_children_5_14(output):
+    """Plot prevalence of any infection for each species among children aged 5–14 (SAC)."""
+    prevalence = {}
+    for spec in species:
+        counts = unflatten_flattened_multi_index_in_logging(
+            output['tlo.methods.schisto'][f'infection_status_{spec}'].set_index('date')
+        ).xs('SAC', axis=1, level='age_years')
+        counts.index = pd.to_datetime(counts.index)
+        infected = counts.loc[:, counts.columns.get_level_values('infection_status').isin(
+            ['Low-infection', 'Moderate-infection', 'Heavy-infection'])].sum(axis=1)
+        prevalence[f'S. {spec}'] = 100 * infected / counts.sum(axis=1).replace(0, float('nan'))
+
+    ax = pd.DataFrame(prevalence).sort_index().plot(figsize=(8, 4), marker='o')
+    ax.set(xlabel='Date', ylabel='Prevalence (%)', title='Schistosomiasis prevalence, ages 5–14', ylim=(0, 100))
+    ax.grid(axis='y', alpha=0.3)
+    ax.figure.tight_layout()
+    ax.figure.savefig(make_graph_file_name('prevalence_children_5_14'), dpi=150)
+    plt.show()
+    return ax
+
+
+plot_prevalence_children_5_14(output)
+
 
 
 # def construct_dfs(schisto_log) -> dict:
