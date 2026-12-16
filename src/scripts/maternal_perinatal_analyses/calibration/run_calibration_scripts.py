@@ -1,11 +1,16 @@
-import calibration_outputs_with_ci
+
+import mnh_longitudinal_calibration
 
 # This script runs the files which output calibration plots for the maternal and perinatal health modules
+pop_size='150K',
+outputspath ='./outputs/mm2908@ic.ac.uk/'
+sim_years=list(range(2010, 2021))
 
-# pass file name to provide outputs
-for file in ['baseline_scenario-2023-11-20T133043Z']:
-    calibration_outputs_with_ci.output_incidence_for_calibration(
-       scenario_filename=f'{file}.py',
-       pop_size='250K',
-       outputspath='./outputs/sejjj49@ucl.ac.uk/',
-       sim_years=list(range(2010, 2023)))
+mnh_longitudinal_calibration.output_incidence_for_calibration(
+        scenario_filename="long_run_all_diseases-2026-11-24T155640Z.py",
+        pop_size=pop_size,
+        outputspath=outputspath,
+        sim_years=sim_years,
+    )
+
+
