@@ -10,20 +10,8 @@ from matplotlib import pyplot as plt
 
 from tlo import Date
 from tlo.analysis.utils import (
-    COARSE_APPT_TYPE_TO_COLOR_MAP,
-    SHORT_TREATMENT_ID_TO_COLOR_MAP,
-    _standardize_short_treatment_id,
-    # DON'T import bin_hsi_event_details from utils
-    compute_mean_across_runs,
     extract_results,
-    get_coarse_appt_type,
-    get_color_short_treatment_id,
-    # load_pickled_dataframes,
-    order_of_short_treatment_ids,
-    plot_stacked_bar_chart,
-    squarify_neat,
     summarize,
-    unflatten_flattened_multi_index_in_logging,
 )
 import re
 
