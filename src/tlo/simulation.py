@@ -391,6 +391,10 @@ class Simulation:
             event, date = self.event_queue.pop_next_event_and_date()
             if self.show_progress_bar:
                 self._update_progress_bar(progress_bar, date)
+            if date != self.date:
+                # Once a day, merge the population dataframe's internal blocks of columns of the same type: updates
+                # split them, and with many blocks, selecting rows across all columns (`df.loc[rows]`) is slow
+                self.population.props._consolidate_inplace()
             self.fire_single_event(event, date)
         self.date = to_date
 
