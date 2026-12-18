@@ -597,6 +597,7 @@ class HealthSystem(Module):
         )
 
         self._clinic_mapping = pd.read_csv(filepath)
+        self._clinic_mapping_used_for_lookup = None  # (see `get_clinic_eligibility`)
         self._clinic_names = self._clinic_configuration.columns.difference(
             ["Facility_ID", "Officer_Type_Code"]
         )
@@ -1105,11 +1106,16 @@ class HealthSystem(Module):
         'GenericClinic' is returned. Note that we assume that a treatment ID is mapped to at most one clinic, returning
         the first match.
         """
-        eligible_treatment_ids = self._clinic_mapping.loc[
-            self._clinic_mapping["Treatment"] == treatment_id, "Clinic"
-        ]
-        clinic = eligible_treatment_ids.iloc[0] if not eligible_treatment_ids.empty else "GenericClinic"
-        return clinic
+        # This is called for every HSI event, so the clinics are looked up in a dict, which is much faster than
+        # searching `_clinic_mapping` each time. The dict is remade if `_clinic_mapping` has been replaced.
+        if self._clinic_mapping_used_for_lookup is not self._clinic_mapping:
+            self._clinic_for_treatment_id = {}
+            for treatment, clinic in zip(self._clinic_mapping["Treatment"], self._clinic_mapping["Clinic"]):
+                if treatment not in self._clinic_for_treatment_id:  # (use the first match)
+                    self._clinic_for_treatment_id[treatment] = clinic
+            self._clinic_mapping_used_for_lookup = self._clinic_mapping
+
+        return self._clinic_for_treatment_id.get(treatment_id, "GenericClinic")
 
     def format_daily_capabilities(
         self, capabilities, use_funded_or_actual_staffing: str

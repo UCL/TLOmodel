@@ -1944,18 +1944,20 @@ class SchistoPersonDaysLoggingEvent(RegularEvent, PopulationScopeEventMixin):
             'Heavy-infection': count_infection_status(df, 'sm', 'Heavy-infection')
         }
 
-        # Update the log_person_days DataFrame
+        # Update the log_person_days DataFrame. The counts are collected in a dict and then added all at once, which is
+        # much faster than adding each one to the DataFrame separately.
+        todays_counts = {}
         for infection_status, counts in sh_counts.items():
             for (age_group, district), count in counts.items():
-                self.module.log_person_days.loc[
-                    ('haematobium', age_group, infection_status, district), 'person_days'
-                ] += count
+                todays_counts[('haematobium', age_group, infection_status, district)] = count
 
         for infection_status, counts in sm_counts.items():
             for (age_group, district), count in counts.items():
-                self.module.log_person_days.loc[
-                    ('mansoni', age_group, infection_status, district), 'person_days'
-                ] += count
+                todays_counts[('mansoni', age_group, infection_status, district)] = count
+
+        log_person_days = self.module.log_person_days
+        todays_counts = pd.Series(todays_counts, dtype="int64").reindex(log_person_days.index, fill_value=0)
+        log_person_days['person_days'] += todays_counts
 
 
 class SchistoLoggingEvent(RegularEvent, PopulationScopeEventMixin):

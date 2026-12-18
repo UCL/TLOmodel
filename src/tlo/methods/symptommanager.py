@@ -604,13 +604,19 @@ class SymptomManager(Module):
             "Disease module name is not recognised"
         )
         sy_columns = [self.get_column_name_for_symptom(sym) for sym in self.symptom_names]
-        self.bsh.unset(person_id, disease_module.name, columns=sy_columns)
 
-        # Update bookkeeping
+        # Unset this module's bit only in the columns of symptoms it is causing for any of these persons (unsetting
+        # it in all the symptom columns at once is slow, as the population dataframe has so many columns)
+        is_caused_by_module = self.bsh.has(person_id, disease_module.name, columns=sy_columns)
+        for col in sy_columns:
+            if is_caused_by_module[col].any():
+                self.bsh.unset(person_id, disease_module.name, columns=col)
+
+        # Update bookkeeping: remove symptoms that are no longer caused by any module
+        symptom_values = df[sy_columns].loc[person_id]
         for pid in person_id:
-            for sym in self.symptom_names:
-                symptom_col = self.get_column_name_for_symptom(sym)
-                if self.bsh.is_empty(pid, columns=symptom_col):
+            for sym, col in zip(self.symptom_names, sy_columns):
+                if symptom_values.at[pid, col] == 0:
                     self.symptom_tracker[pid].discard(sym)
 
             # Remove the person's entry from the tracker is the symptom set is empty

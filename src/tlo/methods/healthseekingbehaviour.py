@@ -192,21 +192,29 @@ class HealthSeekingBehaviour(Module, GenericFirstAppointmentsMixin):
             if subgroup is None or care_seeking_odds_ratios is None:
                 raise ValueError("subgroup and care_seeking_odds_ratios must both be specified")
 
-            result = pd.Series(data=p[f'baseline_odds_of_healthcareseeking_{subgroup}'], index=df.index)
+            # (This uses NumPy arrays, as updating parts of a pandas Series many times is slow)
+            age_years = df.age_years.to_numpy()
+            li_urban = df.li_urban.to_numpy()
+            sex = df.sex.to_numpy()
+            region_of_residence = df.region_of_residence.to_numpy()
+            li_wealth = df.li_wealth.to_numpy()
+
+            result = np.full(len(df), p[f'baseline_odds_of_healthcareseeking_{subgroup}'], dtype=float)
             # Predict behaviour due to the 'average symptom'
             if subgroup == 'children':
-                result[df.age_years >= 5] *= p['odds_ratio_children_age_5to14']
+                result[age_years >= 5] *= p['odds_ratio_children_age_5to14']
             if subgroup == 'adults':
-                result[df.age_years.between(35, 59)] *= p['odds_ratio_adults_age_35to59']
-                result[df.age_years >= 60] *= p['odds_ratio_adults_age_60plus']
-            result[df.li_urban] *= p[f'odds_ratio_{subgroup}_setting_urban']
-            result[df.sex == 'F'] *= p[f'odds_ratio_{subgroup}_sex_Female']
-            result[df.region_of_residence == 'Central'] *= p[f'odds_ratio_{subgroup}_region_Central']
-            result[df.region_of_residence == 'Southern'] *= p[f'odds_ratio_{subgroup}_region_Southern']
-            result[(df.li_wealth == 1) | (df.li_wealth == 2)] *= p[f'odds_ratio_{subgroup}_wealth_higher']
+                result[(age_years >= 35) & (age_years <= 59)] *= p['odds_ratio_adults_age_35to59']
+                result[age_years >= 60] *= p['odds_ratio_adults_age_60plus']
+            result[li_urban] *= p[f'odds_ratio_{subgroup}_setting_urban']
+            result[sex == 'F'] *= p[f'odds_ratio_{subgroup}_sex_Female']
+            result[region_of_residence == 'Central'] *= p[f'odds_ratio_{subgroup}_region_Central']
+            result[region_of_residence == 'Southern'] *= p[f'odds_ratio_{subgroup}_region_Southern']
+            result[(li_wealth == 1) | (li_wealth == 2)] *= p[f'odds_ratio_{subgroup}_wealth_higher']
             # Predict for symptom-specific odd ratios
             for symptom, odds in care_seeking_odds_ratios.items():
-                result[df[f'sy_{symptom}'] > 0] *= odds
+                result[df[f'sy_{symptom}'].to_numpy() > 0] *= odds
+            result = pd.Series(result, index=df.index)
             result = (1 / (1 + 1 / result))
             # If a random number generator is supplied provide boolean outcomes, not probabilities
             if rng:
