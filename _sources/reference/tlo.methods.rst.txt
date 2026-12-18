@@ -36,6 +36,7 @@ Submodules
    tlo.methods.hiv_tb_calibration
    tlo.methods.hsi_event
    tlo.methods.hsi_generic_first_appts
+   tlo.methods.individual_history_tracker
    tlo.methods.labour
    tlo.methods.labour_lm
    tlo.methods.malaria
@@ -51,6 +52,7 @@ Submodules
    tlo.methods.pregnancy_supervisor
    tlo.methods.pregnancy_supervisor_lm
    tlo.methods.prostate_cancer
+   tlo.methods.record_summary_stats
    tlo.methods.rti
    tlo.methods.scenario_switcher
    tlo.methods.schisto

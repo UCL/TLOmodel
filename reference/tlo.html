@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>tlo package &mdash; TLOmodel 0.1.dev2688+gcf210599c documentation</title>
+  <title>tlo package &mdash; TLOmodel 0.1.dev2701+gf4c8da3b7 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=34bb78ad" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/theme_overrides.css?v=6ea10ece" />
@@ -15,7 +15,7 @@
     <link rel="shortcut icon" href="../_static/favicon.png"/>
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=0aa5664d"></script>
+      <script src="../_static/documentation_options.js?v=ea6385d5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
@@ -466,6 +466,10 @@
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.hsi_generic_first_appts.html#tlo.methods.hsi_generic_first_appts.HSI_EmergencyCare_SpuriousSymptom"><code class="docutils literal notranslate"><span class="pre">HSI_EmergencyCare_SpuriousSymptom</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.methods.individual_history_tracker.html">tlo.methods.individual_history_tracker module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="tlo.methods.individual_history_tracker.html#tlo.methods.individual_history_tracker.IndividualHistoryTracker"><code class="docutils literal notranslate"><span class="pre">IndividualHistoryTracker</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="tlo.methods.labour.html">tlo.methods.labour module</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.labour.html#tlo.methods.labour.Labour"><code class="docutils literal notranslate"><span class="pre">Labour</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.labour.html#tlo.methods.labour.LabourOnsetEvent"><code class="docutils literal notranslate"><span class="pre">LabourOnsetEvent</span></code></a></li>
@@ -586,6 +590,11 @@
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.prostate_cancer.html#tlo.methods.prostate_cancer.HSI_ProstateCancer_PostTreatmentCheck"><code class="docutils literal notranslate"><span class="pre">HSI_ProstateCancer_PostTreatmentCheck</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.prostate_cancer.html#tlo.methods.prostate_cancer.HSI_ProstateCancer_PalliativeCare"><code class="docutils literal notranslate"><span class="pre">HSI_ProstateCancer_PalliativeCare</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="tlo.methods.prostate_cancer.html#tlo.methods.prostate_cancer.ProstateCancerLoggingEvent"><code class="docutils literal notranslate"><span class="pre">ProstateCancerLoggingEvent</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.methods.record_summary_stats.html">tlo.methods.record_summary_stats module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="tlo.methods.record_summary_stats.html#tlo.methods.record_summary_stats.RecordSummaryStats"><code class="docutils literal notranslate"><span class="pre">RecordSummaryStats</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="tlo.methods.record_summary_stats.html#tlo.methods.record_summary_stats.DiseasenumbersLoggingEvent"><code class="docutils literal notranslate"><span class="pre">DiseasenumbersLoggingEvent</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="tlo.methods.rti.html">tlo.methods.rti module</a><ul>
@@ -882,6 +891,54 @@
 <li class="toctree-l3"><a class="reference internal" href="tlo.lm.html#tlo.lm.LinearModel.predict"><code class="docutils literal notranslate"><span class="pre">LinearModel.predict()</span></code></a></li>
 </ul>
 </li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="tlo.notify.html">tlo.notify module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="tlo.notify.html#usage">Usage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier"><code class="docutils literal notranslate"><span class="pre">Notifier</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier.add_listener"><code class="docutils literal notranslate"><span class="pre">Notifier.add_listener()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier.remove_listener"><code class="docutils literal notranslate"><span class="pre">Notifier.remove_listener()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier.dispatch"><code class="docutils literal notranslate"><span class="pre">Notifier.dispatch()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier.clear_listeners"><code class="docutils literal notranslate"><span class="pre">Notifier.clear_listeners()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.notify.html#tlo.notify.Notifier.has_listeners"><code class="docutils literal notranslate"><span class="pre">Notifier.has_listeners()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="tlo.performance.html">tlo.performance module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions"><code class="docutils literal notranslate"><span class="pre">MagpieOptions</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.log_perf"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.log_perf</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.log_perf_freq"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.log_perf_freq</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.log_pop_hash"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.log_pop_hash</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.save_sim"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.save_sim</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.save_sim_freq"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.save_sim_freq</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.save_sim_on_end"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.save_sim_on_end</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.MagpieOptions.wall_time_limit_minutes"><code class="docutils literal notranslate"><span class="pre">MagpieOptions.wall_time_limit_minutes</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie"><code class="docutils literal notranslate"><span class="pre">Magpie</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie.read_parameters"><code class="docutils literal notranslate"><span class="pre">Magpie.read_parameters()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie.initialise_simulation"><code class="docutils literal notranslate"><span class="pre">Magpie.initialise_simulation()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie.on_birth"><code class="docutils literal notranslate"><span class="pre">Magpie.on_birth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie.on_simulation_end"><code class="docutils literal notranslate"><span class="pre">Magpie.on_simulation_end()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.Magpie.parameters"><code class="docutils literal notranslate"><span class="pre">Magpie.parameters</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.SaveSimulation"><code class="docutils literal notranslate"><span class="pre">SaveSimulation</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.SaveSimulation.apply"><code class="docutils literal notranslate"><span class="pre">SaveSimulation.apply()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.LogPerfProfile"><code class="docutils literal notranslate"><span class="pre">LogPerfProfile</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.LogPerfProfile.apply"><code class="docutils literal notranslate"><span class="pre">LogPerfProfile.apply()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.WallTimeLimit"><code class="docutils literal notranslate"><span class="pre">WallTimeLimit</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="tlo.performance.html#tlo.performance.WallTimeLimit.apply"><code class="docutils literal notranslate"><span class="pre">WallTimeLimit.apply()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.make_pickle_filename"><code class="docutils literal notranslate"><span class="pre">make_pickle_filename()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.profile_statistics"><code class="docutils literal notranslate"><span class="pre">profile_statistics()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="tlo.performance.html#tlo.performance.memory_statistics"><code class="docutils literal notranslate"><span class="pre">memory_statistics()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="tlo.population.html">tlo.population module</a><ul>

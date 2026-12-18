@@ -421,15 +421,15 @@ tlo.methods.tb module
 
      **Class attributes:**
 
-     CAUSES_OF_DEATH : {'TB': <tlo.methods.causes.Cause object at 0x14a20df90>, 'AIDS_TB': <tlo.methods.causes.Cause object at 0x14a20fbd0>}
+     CAUSES_OF_DEATH : {'TB': <tlo.methods.causes.Cause object at 0x32feca150>, 'AIDS_TB': <tlo.methods.causes.Cause object at 0x32fecbd10>}
 
-     CAUSES_OF_DISABILITY : {'TB': <tlo.methods.causes.Cause object at 0x14a20d0d0>}
+     CAUSES_OF_DISABILITY : {'TB': <tlo.methods.causes.Cause object at 0x32fecbe90>}
 
-     INIT_DEPENDENCIES : {'Lifestyle', 'Demography', 'Epi', 'SymptomManager', 'HealthSystem'}
+     INIT_DEPENDENCIES : {'Epi', 'Lifestyle', 'Demography', 'SymptomManager', 'HealthSystem'}
 
-     METADATA : {<Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_SYMPTOMMANAGER: 2>}
+     METADATA : {<Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.USES_SYMPTOMMANAGER: 2>, <Metadata.USES_HEALTHSYSTEM: 3>}
 
-     OPTIONAL_INIT_DEPENDENCIES : {'HealthBurden', 'Hiv'}
+     OPTIONAL_INIT_DEPENDENCIES : {'Hiv', 'HealthBurden'}
 
      SYMPTOMS : {'fatigue', 'night_sweats'}
 
@@ -720,7 +720,7 @@ tlo.methods.tb module
 
      **Class attributes:**
 
-     EXPECTED_APPT_FOOTPRINT : <property object at 0x14a226890>
+     EXPECTED_APPT_FOOTPRINT : <property object at 0x32fd2a700>
 
      __annotations__ : {}
 

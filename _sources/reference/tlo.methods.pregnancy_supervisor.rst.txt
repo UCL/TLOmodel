@@ -565,17 +565,17 @@ tlo.methods.pregnancy_supervisor module
 
      **Class attributes:**
 
-     ADDITIONAL_DEPENDENCIES : {'Lifestyle', 'Contraception', 'CareOfWomenDuringPregnancy', 'Labour', 'HealthSystem'}
+     ADDITIONAL_DEPENDENCIES : {'Lifestyle', 'Labour', 'CareOfWomenDuringPregnancy', 'HealthSystem', 'Contraception'}
 
-     CAUSES_OF_DEATH : {'ectopic_pregnancy': <tlo.methods.causes.Cause object at 0x14a54ced0>, 'spontaneous_abortion': <tlo.methods.causes.Cause object at 0x14a5c2990>, 'induced_abortion': <tlo.methods.causes.Cause object at 0x14a5c1d10>, 'antepartum_haemorrhage': <tlo.methods.causes.Cause object at 0x14a5c1a50>, 'severe_gestational_hypertension': <tlo.methods.causes.Cause object at 0x14a51e790>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x14a51f3d0>, 'eclampsia': <tlo.methods.causes.Cause object at 0x14a51edd0>, 'antenatal_sepsis': <tlo.methods.causes.Cause object at 0x14a51c210>}
+     CAUSES_OF_DEATH : {'ectopic_pregnancy': <tlo.methods.causes.Cause object at 0x33803ac10>, 'spontaneous_abortion': <tlo.methods.causes.Cause object at 0x32fd61790>, 'induced_abortion': <tlo.methods.causes.Cause object at 0x32fd60ed0>, 'antepartum_haemorrhage': <tlo.methods.causes.Cause object at 0x32fd62e50>, 'severe_gestational_hypertension': <tlo.methods.causes.Cause object at 0x32fd62810>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x32fd62e10>, 'eclampsia': <tlo.methods.causes.Cause object at 0x32fd60c90>, 'antenatal_sepsis': <tlo.methods.causes.Cause object at 0x32fd62a50>}
 
-     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x14a51c2d0>}
+     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x32fd63f10>}
 
      INIT_DEPENDENCIES : {'Demography'}
 
      METADATA : {<Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>}
 
-     OPTIONAL_INIT_DEPENDENCIES : {'Malaria', 'HealthBurden', 'Hiv', 'CardioMetabolicDisorders'}
+     OPTIONAL_INIT_DEPENDENCIES : {'CardioMetabolicDisorders', 'Hiv', 'Malaria', 'HealthBurden'}
 
      __annotations__ : {}
 

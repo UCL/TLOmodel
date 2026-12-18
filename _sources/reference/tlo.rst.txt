@@ -24,6 +24,8 @@ Submodules
    tlo.docs
    tlo.events
    tlo.lm
+   tlo.notify
+   tlo.performance
    tlo.population
    tlo.progressbar
    tlo.scenario

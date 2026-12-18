@@ -132,13 +132,13 @@ tlo.methods.copd module
 
      ADDITIONAL_DEPENDENCIES : set()
 
-     CAUSES_OF_DEATH : {'COPD_cat0': <tlo.methods.causes.Cause object at 0x13fdc8ad0>, 'COPD_cat1': <tlo.methods.causes.Cause object at 0x13fdcaf90>, 'COPD_cat2': <tlo.methods.causes.Cause object at 0x13fdc80d0>, 'COPD_cat3': <tlo.methods.causes.Cause object at 0x13fdca490>, 'COPD_cat4': <tlo.methods.causes.Cause object at 0x14a569710>, 'COPD_cat5': <tlo.methods.causes.Cause object at 0x14a56ad10>, 'COPD_cat6': <tlo.methods.causes.Cause object at 0x14a56b990>}
+     CAUSES_OF_DEATH : {'COPD_cat0': <tlo.methods.causes.Cause object at 0x33805cc10>, 'COPD_cat1': <tlo.methods.causes.Cause object at 0x33805c890>, 'COPD_cat2': <tlo.methods.causes.Cause object at 0x33805c610>, 'COPD_cat3': <tlo.methods.causes.Cause object at 0x33805c790>, 'COPD_cat4': <tlo.methods.causes.Cause object at 0x33805fe10>, 'COPD_cat5': <tlo.methods.causes.Cause object at 0x33805c310>, 'COPD_cat6': <tlo.methods.causes.Cause object at 0x33805c550>}
 
-     CAUSES_OF_DISABILITY : {'COPD': <tlo.methods.causes.Cause object at 0x14a568b50>}
+     CAUSES_OF_DISABILITY : {'COPD': <tlo.methods.causes.Cause object at 0x33805c410>}
 
      INIT_DEPENDENCIES : {'Lifestyle', 'SymptomManager', 'HealthSystem'}
 
-     METADATA : {<Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_SYMPTOMMANAGER: 2>}
+     METADATA : {<Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.USES_SYMPTOMMANAGER: 2>, <Metadata.USES_HEALTHSYSTEM: 3>}
 
      __annotations__ : {}
 

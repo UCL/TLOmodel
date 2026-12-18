@@ -262,11 +262,11 @@ tlo.methods.postnatal_supervisor module
 
      **Class attributes:**
 
-     ADDITIONAL_DEPENDENCIES : {'PregnancySupervisor', 'Lifestyle', 'Labour', 'NewbornOutcomes'}
+     ADDITIONAL_DEPENDENCIES : {'Lifestyle', 'NewbornOutcomes', 'Labour', 'PregnancySupervisor'}
 
-     CAUSES_OF_DEATH : {'secondary_postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x14a3e4dd0>, 'postpartum_sepsis': <tlo.methods.causes.Cause object at 0x14a3e7910>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x14a3e4f50>, 'eclampsia': <tlo.methods.causes.Cause object at 0x14a3e7890>, 'severe_gestational_hypertension': <tlo.methods.causes.Cause object at 0x14a3e7810>, 'early_onset_sepsis': <tlo.methods.causes.Cause object at 0x14a3e60d0>, 'late_onset_sepsis': <tlo.methods.causes.Cause object at 0x14a3e4110>}
+     CAUSES_OF_DEATH : {'secondary_postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x3380ae3d0>, 'postpartum_sepsis': <tlo.methods.causes.Cause object at 0x3380ad750>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x3380aced0>, 'eclampsia': <tlo.methods.causes.Cause object at 0x3380ae4d0>, 'severe_gestational_hypertension': <tlo.methods.causes.Cause object at 0x3380ac410>, 'early_onset_sepsis': <tlo.methods.causes.Cause object at 0x3380ad350>, 'late_onset_sepsis': <tlo.methods.causes.Cause object at 0x3380ad250>}
 
-     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x14a3e6390>}
+     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x3380adc90>}
 
      INIT_DEPENDENCIES : {'Demography', 'HealthSystem'}
 

@@ -164,9 +164,9 @@ tlo.methods.contraception module
 
      __annotations__ : {}
 
-     all_contraception_states : {'male_condom', 'IUD', 'other_modern', 'pill', 'implant', 'withdrawal', 'female_sterilization', 'periodic_abstinence', 'not_using', 'injections', 'other_traditional'}
+     all_contraception_states : {'female_sterilization', 'injections', 'other_traditional', 'pill', 'IUD', 'not_using', 'implant', 'withdrawal', 'male_condom', 'other_modern', 'periodic_abstinence'}
 
-     contraceptives_initiated_with_additional_items : {'female_sterilization', 'IUD', 'pill', 'injections', 'implant'}
+     contraceptives_initiated_with_additional_items : {'female_sterilization', 'implant', 'injections', 'pill', 'IUD'}
 
      **Functions (defined or overridden in class Contraception):**
 

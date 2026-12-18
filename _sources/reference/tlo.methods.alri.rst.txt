@@ -436,13 +436,13 @@ tlo.methods.alri module
 
      **Class attributes:**
 
-     CAUSES_OF_DEATH : {'ALRI_Enterobacteriaceae': <tlo.methods.causes.Cause object at 0x13faee110>, 'ALRI_H.influenzae_non_type_b': <tlo.methods.causes.Cause object at 0x13fd23190>, 'ALRI_HMPV': <tlo.methods.causes.Cause object at 0x13fd23a50>, 'ALRI_Hib': <tlo.methods.causes.Cause object at 0x13fd23ad0>, 'ALRI_Influenza': <tlo.methods.causes.Cause object at 0x13fd23b50>, 'ALRI_P.jirovecii': <tlo.methods.causes.Cause object at 0x13fd23b90>, 'ALRI_Parainfluenza': <tlo.methods.causes.Cause object at 0x13fd23bd0>, 'ALRI_RSV': <tlo.methods.causes.Cause object at 0x13fd23c50>, 'ALRI_Rhinovirus': <tlo.methods.causes.Cause object at 0x13fd23cd0>, 'ALRI_Staph_aureus': <tlo.methods.causes.Cause object at 0x13fd23d10>, 'ALRI_Strep_pneumoniae_PCV13': <tlo.methods.causes.Cause object at 0x13fd23d50>, 'ALRI_Strep_pneumoniae_non_PCV13': <tlo.methods.causes.Cause object at 0x13fd23d90>, 'ALRI_other_Strepto_Enterococci': <tlo.methods.causes.Cause object at 0x13fd23dd0>, 'ALRI_other_bacterial_pathogens': <tlo.methods.causes.Cause object at 0x13fd23e10>, 'ALRI_other_pathogens_NoS': <tlo.methods.causes.Cause object at 0x13fd23e50>, 'ALRI_other_viral_pathogens': <tlo.methods.causes.Cause object at 0x13fd23e90>}
+     CAUSES_OF_DEATH : {'ALRI_Enterobacteriaceae': <tlo.methods.causes.Cause object at 0x32e6877d0>, 'ALRI_H.influenzae_non_type_b': <tlo.methods.causes.Cause object at 0x32f9fe950>, 'ALRI_HMPV': <tlo.methods.causes.Cause object at 0x32f9ff210>, 'ALRI_Hib': <tlo.methods.causes.Cause object at 0x32f9ff290>, 'ALRI_Influenza': <tlo.methods.causes.Cause object at 0x32f9ff310>, 'ALRI_P.jirovecii': <tlo.methods.causes.Cause object at 0x32f9ff350>, 'ALRI_Parainfluenza': <tlo.methods.causes.Cause object at 0x32f9ff390>, 'ALRI_RSV': <tlo.methods.causes.Cause object at 0x32f9ff410>, 'ALRI_Rhinovirus': <tlo.methods.causes.Cause object at 0x32f9ff490>, 'ALRI_Staph_aureus': <tlo.methods.causes.Cause object at 0x32f9ff4d0>, 'ALRI_Strep_pneumoniae_PCV13': <tlo.methods.causes.Cause object at 0x32f9ff510>, 'ALRI_Strep_pneumoniae_non_PCV13': <tlo.methods.causes.Cause object at 0x32f9ff550>, 'ALRI_other_Strepto_Enterococci': <tlo.methods.causes.Cause object at 0x32f9ff590>, 'ALRI_other_bacterial_pathogens': <tlo.methods.causes.Cause object at 0x32f9ff5d0>, 'ALRI_other_pathogens_NoS': <tlo.methods.causes.Cause object at 0x32f9ff610>, 'ALRI_other_viral_pathogens': <tlo.methods.causes.Cause object at 0x32f9ff650>}
 
-     CAUSES_OF_DISABILITY : {'ALRI_Enterobacteriaceae': <tlo.methods.causes.Cause object at 0x13fd23f10>, 'ALRI_H.influenzae_non_type_b': <tlo.methods.causes.Cause object at 0x13fd23f50>, 'ALRI_HMPV': <tlo.methods.causes.Cause object at 0x13fd23fd0>, 'ALRI_Hib': <tlo.methods.causes.Cause object at 0x13fd34090>, 'ALRI_Influenza': <tlo.methods.causes.Cause object at 0x13fd34110>, 'ALRI_P.jirovecii': <tlo.methods.causes.Cause object at 0x13fd34150>, 'ALRI_Parainfluenza': <tlo.methods.causes.Cause object at 0x13fd34190>, 'ALRI_RSV': <tlo.methods.causes.Cause object at 0x13fd34210>, 'ALRI_Rhinovirus': <tlo.methods.causes.Cause object at 0x13fd342d0>, 'ALRI_Staph_aureus': <tlo.methods.causes.Cause object at 0x13fd34310>, 'ALRI_Strep_pneumoniae_PCV13': <tlo.methods.causes.Cause object at 0x13fd34350>, 'ALRI_Strep_pneumoniae_non_PCV13': <tlo.methods.causes.Cause object at 0x13fd34390>, 'ALRI_other_Strepto_Enterococci': <tlo.methods.causes.Cause object at 0x13fd343d0>, 'ALRI_other_bacterial_pathogens': <tlo.methods.causes.Cause object at 0x13fd34410>, 'ALRI_other_pathogens_NoS': <tlo.methods.causes.Cause object at 0x13fd34450>, 'ALRI_other_viral_pathogens': <tlo.methods.causes.Cause object at 0x13fd34490>}
+     CAUSES_OF_DISABILITY : {'ALRI_Enterobacteriaceae': <tlo.methods.causes.Cause object at 0x32f9ff6d0>, 'ALRI_H.influenzae_non_type_b': <tlo.methods.causes.Cause object at 0x32f9ff710>, 'ALRI_HMPV': <tlo.methods.causes.Cause object at 0x32f9ff790>, 'ALRI_Hib': <tlo.methods.causes.Cause object at 0x32f9ff810>, 'ALRI_Influenza': <tlo.methods.causes.Cause object at 0x32f9ff890>, 'ALRI_P.jirovecii': <tlo.methods.causes.Cause object at 0x32f9ff8d0>, 'ALRI_Parainfluenza': <tlo.methods.causes.Cause object at 0x32f9ff910>, 'ALRI_RSV': <tlo.methods.causes.Cause object at 0x32f9ff990>, 'ALRI_Rhinovirus': <tlo.methods.causes.Cause object at 0x32f9ffa50>, 'ALRI_Staph_aureus': <tlo.methods.causes.Cause object at 0x32f9ffa90>, 'ALRI_Strep_pneumoniae_PCV13': <tlo.methods.causes.Cause object at 0x32f9ffad0>, 'ALRI_Strep_pneumoniae_non_PCV13': <tlo.methods.causes.Cause object at 0x32f9ffb10>, 'ALRI_other_Strepto_Enterococci': <tlo.methods.causes.Cause object at 0x32f9ffb50>, 'ALRI_other_bacterial_pathogens': <tlo.methods.causes.Cause object at 0x32f9ffb90>, 'ALRI_other_pathogens_NoS': <tlo.methods.causes.Cause object at 0x32f9ffbd0>, 'ALRI_other_viral_pathogens': <tlo.methods.causes.Cause object at 0x32f9ffc10>}
 
-     INIT_DEPENDENCIES : {'Lifestyle', 'Demography', 'Hiv', 'NewbornOutcomes', 'Wasting', 'SymptomManager', 'Epi'}
+     INIT_DEPENDENCIES : {'Epi', 'Lifestyle', 'Demography', 'SymptomManager', 'Hiv', 'NewbornOutcomes', 'Wasting'}
 
-     METADATA : {<Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_SYMPTOMMANAGER: 2>}
+     METADATA : {<Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.USES_SYMPTOMMANAGER: 2>, <Metadata.USES_HEALTHSYSTEM: 3>}
 
      OPTIONAL_INIT_DEPENDENCIES : {'HealthBurden'}
 
@@ -523,7 +523,7 @@ tlo.methods.alri module
 
      __annotations__ : {}
 
-     fraction_of_year_between_polling_event : <property object at 0x13fd382c0>
+     fraction_of_year_between_polling_event : <property object at 0x32fa0c680>
 
      **Functions (defined or overridden in class AlriPollingEvent):**
 
@@ -628,7 +628,7 @@ tlo.methods.alri module
 
      __annotations__ : {}
 
-     _is_as_in_patient : <property object at 0x13fd38540>
+     _is_as_in_patient : <property object at 0x32fa0c900>
 
      **Functions (defined or overridden in class HSI_Alri_Treatment):**
 
@@ -809,7 +809,7 @@ tlo.methods.alri module
 
      **Class attributes:**
 
-     ALTERNATIVE_TO : {'Hiv', 'Wasting', 'Epi'}
+     ALTERNATIVE_TO : {'Epi', 'Hiv', 'Wasting'}
 
      INIT_DEPENDENCIES : {'Demography'}
 

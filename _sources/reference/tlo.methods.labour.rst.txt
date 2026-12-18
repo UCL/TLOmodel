@@ -691,15 +691,15 @@ tlo.methods.labour module
 
      **Class attributes:**
 
-     ADDITIONAL_DEPENDENCIES : {'PostnatalSupervisor', 'PregnancySupervisor', 'Lifestyle', 'Contraception', 'CareOfWomenDuringPregnancy', 'NewbornOutcomes', 'HealthSystem'}
+     ADDITIONAL_DEPENDENCIES : {'PostnatalSupervisor', 'Lifestyle', 'PregnancySupervisor', 'CareOfWomenDuringPregnancy', 'NewbornOutcomes', 'HealthSystem', 'Contraception'}
 
-     CAUSES_OF_DEATH : {'uterine_rupture': <tlo.methods.causes.Cause object at 0x14a32e110>, 'intrapartum_sepsis': <tlo.methods.causes.Cause object at 0x14a32cc10>, 'antepartum_haemorrhage': <tlo.methods.causes.Cause object at 0x14a32fd90>, 'postpartum_sepsis': <tlo.methods.causes.Cause object at 0x14a32f610>, 'postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x14a32dad0>, 'secondary_postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x14a32f390>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x14a32f5d0>, 'eclampsia': <tlo.methods.causes.Cause object at 0x14a32f990>}
+     CAUSES_OF_DEATH : {'uterine_rupture': <tlo.methods.causes.Cause object at 0x32fe82150>, 'intrapartum_sepsis': <tlo.methods.causes.Cause object at 0x32fe802d0>, 'antepartum_haemorrhage': <tlo.methods.causes.Cause object at 0x32fe838d0>, 'postpartum_sepsis': <tlo.methods.causes.Cause object at 0x32fe80e90>, 'postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x32fe83e10>, 'secondary_postpartum_haemorrhage': <tlo.methods.causes.Cause object at 0x32fe83c90>, 'severe_pre_eclampsia': <tlo.methods.causes.Cause object at 0x32fe83490>, 'eclampsia': <tlo.methods.causes.Cause object at 0x32fe83c50>}
 
-     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x14a32d390>}
+     CAUSES_OF_DISABILITY : {'maternal': <tlo.methods.causes.Cause object at 0x32fe81c50>}
 
      INIT_DEPENDENCIES : {'Demography'}
 
-     METADATA : {<Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHBURDEN: 4>}
+     METADATA : {<Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>}
 
      OPTIONAL_INIT_DEPENDENCIES : {'Stunting'}
 

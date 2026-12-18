@@ -18,6 +18,9 @@ tlo.methods.schisto module
         * - Item
           - Type
           - Description
+        * - minimum_days_between_treatment_and_retesting
+          - INT
+          - Minimum days after actual praziquantel treatment including MDA before testing again
         * - delay_till_hsi_a_repeated
           - REAL
           - Time till seeking healthcare again after not being sent to schisto test: start
@@ -117,12 +120,12 @@ tlo.methods.schisto module
         * - MDA_coverage_historical
           - DATA_FRAME
           - Probability of getting PZQ in the MDA for PSAC, SAC and Adults in historic rounds
-        * - odds_ratio_health_seeking_children_schisto_low
+        * - odds_ratio_health_seeking_schisto_heavy
           - REAL
-          - Odds ratio for health seeking in children with schisto low symptoms
-        * - odds_ratio_health_seeking_adults_schisto_low
+          - Care-seeking odds ratio for heavy Schisto symptoms in children and adults
+        * - prob_referral_for_schisto_testing
           - REAL
-          - Odds ratio for health seeking in adults with schisto low symptoms
+          - Probability of testing referral per generic appointment with heavy Schisto symptoms
         * - single_district_calibration_number
           - INT
           - District number for single district calibration runs
@@ -215,6 +218,12 @@ tlo.methods.schisto module
         * - Item
           - Type
           - Description
+        * - ss_diagnostic_pathway_pending
+          - BOOL
+          - Schisto testing or treatment is pending
+        * - ss_date_last_pzq_treatment
+          - DATE
+          - Date of last actual praziquantel treatment including MDA
         * - ss_MDA_treatment_counter
           - INT
           - Counter for number of MDA treatments received in logging interval
@@ -225,13 +234,13 @@ tlo.methods.schisto module
 
      CAUSES_OF_DEATH : {}
 
-     CAUSES_OF_DISABILITY : {'Schistosomiasis': <tlo.methods.causes.Cause object at 0x14a1f36d0>}
+     CAUSES_OF_DISABILITY : {'Schistosomiasis': <tlo.methods.causes.Cause object at 0x32f8c4610>}
 
      INIT_DEPENDENCIES : {'Demography', 'SymptomManager'}
 
-     METADATA : {<Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_SYMPTOMMANAGER: 2>}
+     METADATA : {<Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.USES_SYMPTOMMANAGER: 2>, <Metadata.USES_HEALTHSYSTEM: 3>}
 
-     OPTIONAL_INIT_DEPENDENCIES : {'HealthBurden', 'HealthSystem'}
+     OPTIONAL_INIT_DEPENDENCIES : {'HealthSystem', 'HealthBurden'}
 
      __annotations__ : {}
 
@@ -278,6 +287,8 @@ tlo.methods.schisto module
      .. automethod:: get_infection_status
 
      .. automethod:: update_infection_symptoms
+
+     .. automethod:: is_within_post_treatment_retesting_interval
 
      .. automethod:: do_at_generic_first_appt
 
@@ -425,6 +436,8 @@ tlo.methods.schisto module
 
      .. automethod:: apply
 
+     .. automethod:: never_ran
+
 
 
 
@@ -447,6 +460,8 @@ tlo.methods.schisto module
      .. automethod:: __init__
 
      .. automethod:: apply
+
+     .. automethod:: never_ran
 
 
 

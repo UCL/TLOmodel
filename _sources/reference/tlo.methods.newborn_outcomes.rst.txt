@@ -343,11 +343,11 @@ tlo.methods.newborn_outcomes module
 
      **Class attributes:**
 
-     ADDITIONAL_DEPENDENCIES : {'PostnatalSupervisor', 'PregnancySupervisor', 'CareOfWomenDuringPregnancy', 'Labour'}
+     ADDITIONAL_DEPENDENCIES : {'PostnatalSupervisor', 'CareOfWomenDuringPregnancy', 'Labour', 'PregnancySupervisor'}
 
-     CAUSES_OF_DEATH : {'early_onset_sepsis': <tlo.methods.causes.Cause object at 0x14a2f69d0>, 'late_onset_sepsis': <tlo.methods.causes.Cause object at 0x14a2f7810>, 'encephalopathy': <tlo.methods.causes.Cause object at 0x14a2f6150>, 'neonatal_respiratory_depression': <tlo.methods.causes.Cause object at 0x14a2f4450>, 'preterm_other': <tlo.methods.causes.Cause object at 0x14a2f6390>, 'respiratory_distress_syndrome': <tlo.methods.causes.Cause object at 0x14a2f5f50>, 'congenital_heart_anomaly': <tlo.methods.causes.Cause object at 0x14a2f7850>, 'limb_or_musculoskeletal_anomaly': <tlo.methods.causes.Cause object at 0x14a2f4290>, 'urogenital_anomaly': <tlo.methods.causes.Cause object at 0x14a2f5890>, 'digestive_anomaly': <tlo.methods.causes.Cause object at 0x14a2f4f50>, 'other_anomaly': <tlo.methods.causes.Cause object at 0x14a2f5e50>}
+     CAUSES_OF_DEATH : {'early_onset_sepsis': <tlo.methods.causes.Cause object at 0x32fcd5e10>, 'late_onset_sepsis': <tlo.methods.causes.Cause object at 0x32fcd56d0>, 'encephalopathy': <tlo.methods.causes.Cause object at 0x32fcd4390>, 'neonatal_respiratory_depression': <tlo.methods.causes.Cause object at 0x32fcd7a90>, 'preterm_other': <tlo.methods.causes.Cause object at 0x32fcd4510>, 'respiratory_distress_syndrome': <tlo.methods.causes.Cause object at 0x32fcd5ad0>, 'congenital_heart_anomaly': <tlo.methods.causes.Cause object at 0x32fcd5290>, 'limb_or_musculoskeletal_anomaly': <tlo.methods.causes.Cause object at 0x32fcd49d0>, 'urogenital_anomaly': <tlo.methods.causes.Cause object at 0x32fcd5750>, 'digestive_anomaly': <tlo.methods.causes.Cause object at 0x32fcd5b90>, 'other_anomaly': <tlo.methods.causes.Cause object at 0x32fcd5410>}
 
-     CAUSES_OF_DISABILITY : {'Retinopathy of Prematurity': <tlo.methods.causes.Cause object at 0x14a2f5d50>, 'Neonatal Encephalopathy': <tlo.methods.causes.Cause object at 0x14a2f5cd0>, 'Neonatal Sepsis Long term Disability': <tlo.methods.causes.Cause object at 0x14a2f6310>, 'Preterm Birth Disability': <tlo.methods.causes.Cause object at 0x14a2f7890>}
+     CAUSES_OF_DISABILITY : {'Retinopathy of Prematurity': <tlo.methods.causes.Cause object at 0x32fcd6390>, 'Neonatal Encephalopathy': <tlo.methods.causes.Cause object at 0x32fcd40d0>, 'Neonatal Sepsis Long term Disability': <tlo.methods.causes.Cause object at 0x32fcd7b50>, 'Preterm Birth Disability': <tlo.methods.causes.Cause object at 0x32fcd76d0>}
 
      INIT_DEPENDENCIES : {'Demography', 'HealthSystem'}
 

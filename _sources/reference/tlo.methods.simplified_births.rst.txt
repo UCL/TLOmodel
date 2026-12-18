@@ -70,7 +70,7 @@ tlo.methods.simplified_births module
 
      **Class attributes:**
 
-     ALTERNATIVE_TO : {'PostnatalSupervisor', 'PregnancySupervisor', 'Contraception', 'Labour', 'NewbornOutcomes'}
+     ALTERNATIVE_TO : {'PostnatalSupervisor', 'Labour', 'PregnancySupervisor', 'NewbornOutcomes', 'Contraception'}
 
      INIT_DEPENDENCIES : {'Demography'}
 

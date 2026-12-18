@@ -176,13 +176,13 @@ tlo.methods.healthsystem module
 
      __annotations__ : {}
 
-     capabilities_today : <property object at 0x13fabf0b0>
+     capabilities_today : <property object at 0x32f88f510>
 
-     hsi_event_counts : <property object at 0x13fabf290>
+     hsi_event_counts : <property object at 0x32f88f6f0>
 
-     never_ran_hsi_event_counts : <property object at 0x13fabf2e0>
+     never_ran_hsi_event_counts : <property object at 0x32f88f740>
 
-     use_funded_or_actual_staffing : <property object at 0x13fabf1a0>
+     use_funded_or_actual_staffing : <property object at 0x32f88f600>
 
      **Functions (defined or overridden in class HealthSystem):**
 
@@ -367,7 +367,7 @@ tlo.methods.healthsystem module
 
      __annotations__ : {}
 
-     current_pop_size : <property object at 0x13fabf5b0>
+     current_pop_size : <property object at 0x32f88fa10>
 
      **Functions (defined or overridden in class DynamicRescalingHRCapabilities):**
 

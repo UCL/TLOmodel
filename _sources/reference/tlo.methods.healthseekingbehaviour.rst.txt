@@ -26,7 +26,7 @@ tlo.methods.healthseekingbehaviour module
           - The probability of going to each facility-level when non-emergency care is sought. The values in the list are the probabilities of going to facility level 0 / 1a / 1b / 2, respectively, and these values must sum to 1.0.
         * - baseline_odds_of_healthcareseeking_children
           - REAL
-          - odds of health-care seeking (children: 0-14) if male, 0-5 years-old, living in a rural setting in the Northern region, and not in the wealth categories 4 or 5
+          - odds of health-care seeking (children: 0-14) if male, 0-5 years-old, living in a rural setting in the Northern region, and not in the wealth categories 1 or 2
         * - odds_ratio_children_sex_Female
           - REAL
           - odds ratio for health-care seeking (children) if sex is Female
@@ -44,10 +44,10 @@ tlo.methods.healthseekingbehaviour module
           - odds ratio for health-care seeking (children) if region is Southern
         * - odds_ratio_children_wealth_higher
           - REAL
-          - odds ratio for health-care seeking (children) if wealth is in categories 4 or 5
+          - odds ratio for health-care seeking (children) if wealth is in categories 1 or 2
         * - baseline_odds_of_healthcareseeking_adults
           - REAL
-          - odds of health-care seeking (adults: 15+) if male, 15-34 year-olds, living in a rural setting in the Northern region, and not in the wealth categories 4 or 5.
+          - odds of health-care seeking (adults: 15+) if male, 15-34 year-olds, living in a rural setting in the Northern region, and not in the wealth categories 1 or 2.
         * - odds_ratio_adults_sex_Female
           - REAL
           - odds ratio for health-care seeking (adults) if sex is Female
@@ -68,7 +68,7 @@ tlo.methods.healthseekingbehaviour module
           - odds ratio for health-care seeking (adults) if region is Southern
         * - odds_ratio_adults_wealth_higher
           - REAL
-          - odds ratio for health-care seeking (adults) if wealth is in categories 4 or 5
+          - odds ratio for health-care seeking (adults) if wealth is in categories 1 or 2
         * - max_days_delay_to_generic_HSI_after_symptoms
           - INT
           - Maximum days delay between symptom onset and firstgeneric HSI. Actual delay is sample between 0 and this value.
@@ -85,7 +85,7 @@ tlo.methods.healthseekingbehaviour module
 
      __annotations__ : {}
 
-     force_any_symptom_to_lead_to_healthcareseeking : <property object at 0x14a23b470>
+     force_any_symptom_to_lead_to_healthcareseeking : <property object at 0x32fac48b0>
 
      **Functions (defined or overridden in class HealthSeekingBehaviour):**
 

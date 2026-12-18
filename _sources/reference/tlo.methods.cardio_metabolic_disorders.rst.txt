@@ -336,15 +336,15 @@ tlo.methods.cardio_metabolic_disorders module
 
      ADDITIONAL_DEPENDENCIES : {'Depression'}
 
-     CAUSES_OF_DEATH : {'diabetes': <tlo.methods.causes.Cause object at 0x14a6ff190>, 'chronic_ischemic_hd': <tlo.methods.causes.Cause object at 0x14a6fecd0>, 'ever_heart_attack': <tlo.methods.causes.Cause object at 0x14a2fbb90>, 'ever_stroke': <tlo.methods.causes.Cause object at 0x14a2f8910>, 'chronic_kidney_disease': <tlo.methods.causes.Cause object at 0x14a2f9f50>}
+     CAUSES_OF_DEATH : {'diabetes': <tlo.methods.causes.Cause object at 0x3384d6650>, 'chronic_ischemic_hd': <tlo.methods.causes.Cause object at 0x3384d7950>, 'ever_heart_attack': <tlo.methods.causes.Cause object at 0x3384d7a50>, 'ever_stroke': <tlo.methods.causes.Cause object at 0x3384d4350>, 'chronic_kidney_disease': <tlo.methods.causes.Cause object at 0x3384d6c90>}
 
-     CAUSES_OF_DISABILITY : {'diabetes': <tlo.methods.causes.Cause object at 0x14a2fb410>, 'chronic_ischemic_hd': <tlo.methods.causes.Cause object at 0x14a2f8c90>, 'heart_attack': <tlo.methods.causes.Cause object at 0x14a5c9010>, 'stroke': <tlo.methods.causes.Cause object at 0x14a5c9ad0>, 'chronic_kidney_disease': <tlo.methods.causes.Cause object at 0x14a5cbe90>, 'lower_back_pain': <tlo.methods.causes.Cause object at 0x14a5c9590>}
+     CAUSES_OF_DISABILITY : {'diabetes': <tlo.methods.causes.Cause object at 0x3384d4690>, 'chronic_ischemic_hd': <tlo.methods.causes.Cause object at 0x3384d5450>, 'heart_attack': <tlo.methods.causes.Cause object at 0x3384d6310>, 'stroke': <tlo.methods.causes.Cause object at 0x3384d53d0>, 'chronic_kidney_disease': <tlo.methods.causes.Cause object at 0x3384d76d0>, 'lower_back_pain': <tlo.methods.causes.Cause object at 0x3384d5dd0>}
 
-     INIT_DEPENDENCIES : {'Lifestyle', 'Demography', 'SymptomManager', 'HealthSystem'}
+     INIT_DEPENDENCIES : {'HealthSystem', 'Lifestyle', 'SymptomManager', 'Demography'}
 
-     METADATA : {<Metadata.USES_HEALTHBURDEN: 4>, <Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.USES_HEALTHSYSTEM: 3>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_SYMPTOMMANAGER: 2>}
+     METADATA : {<Metadata.REPORTS_DISEASE_NUMBERS: 5>, <Metadata.DISEASE_MODULE: 1>, <Metadata.USES_HEALTHBURDEN: 4>, <Metadata.USES_SYMPTOMMANAGER: 2>, <Metadata.USES_HEALTHSYSTEM: 3>}
 
-     OPTIONAL_INIT_DEPENDENCIES : {'HealthBurden', 'Hiv'}
+     OPTIONAL_INIT_DEPENDENCIES : {'Hiv', 'HealthBurden'}
 
      __annotations__ : {}
 
