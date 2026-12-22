@@ -263,6 +263,7 @@ def batch_submit(ctx, scenario_file, asserts_on, more_memory, keep_pool_alive, i
     gzip_pattern_match = "{{txt,log}}"
     # Setup failures end the task immediately. If the simulation or log parsing fails, the task exits with a non-zero
     # status so that Batch marks it as failed.
+    # The raw log is compressed directly onto the file share before parsing, because parse-log can fill the VM's disk.
     # (The command is wrapped in single quotes below, so it must not contain any itself.)
     command = f"""
     git fetch origin {commit.hexsha} || exit $?
@@ -274,6 +275,12 @@ def batch_submit(ctx, scenario_file, asserts_on, more_memory, keep_pool_alive, i
     mkdir -p {working_dir}/{{draw_number}}/{{run_number}}
     {py_opt} tlo --config-file tlo.example.conf batch-run \\
         {azure_run_json} {working_dir} {{draw_number}} {{run_number}} || status=$?
+    mkdir -p {azure_directory}/{{draw_number}}/{{run_number}}
+    log=$(echo {working_dir}/{{draw_number}}/{{run_number}}/*.log)
+    if [ -f "$log" ]; then
+        gzip -c "$log" > "{azure_directory}/{{draw_number}}/{{run_number}}/$(basename "$log").gz" \\
+            || echo "WARNING: could not save raw log to file share before parsing" >&2
+    fi
     if [ $status -eq 0 ]; then
         tlo --config-file tlo.example.conf parse-log {working_dir}/{{draw_number}}/{{run_number}} || status=$?
         [ $status -eq 0 ] || echo "ERROR: parse-log failed with exit code $status" >&2
