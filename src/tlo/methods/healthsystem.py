@@ -54,6 +54,7 @@ AVAILABILITY_OF_CONSUMABLES_AT_MERGED_LEVELS_1B_AND_2 = ["1b"]  # <-- Implies th
 # Note that, as of PR #1743, this should not be changed, as the availability of consumables at level 1b is now
 # encoded to reflect a (weighted) average of the availability of levels '1b' and '2'.
 
+
 def pool_capabilities_at_levels_1b_and_2(df_original: pd.DataFrame) -> pd.DataFrame:
     """Return a modified version of the imported capabilities DataFrame to reflect that the capabilities of level 1b
     are pooled with those of level 2, and all labelled as level 2."""
@@ -201,14 +202,16 @@ class HealthSystem(Module):
             "Look-up table for the designations of consumables (whether diagnostic, medicine, or other",
         ),
         "data_source_for_cons_availability_estimates": Parameter(
-            Types.STRING, "Source of data on consumable availability. Options are: `original` or `updated`."
-                          "The original source was used in the calibration and presented in the overview paper. The "
-                          "updated source introduced in PR #1743 and better reflects the average availability of "
-                          "consumables in the merged 1b/2 facility level."
+            Types.STRING,
+            "Source of data on consumable availability. Options are: `original` or `updated`."
+            "The original source was used in the calibration and presented in the overview paper. The "
+            "updated source introduced in PR #1743 and better reflects the average availability of "
+            "consumables in the merged 1b/2 facility level.",
         ),
         "availability_estimates": Parameter(
-            Types.DICT, "Estimated availability of consumables in the LMIS dataset. Dict contains all the databases "
-                        "that might be selected using `data_source_for_cons_availability_estimates`"
+            Types.DICT,
+            "Estimated availability of consumables in the LMIS dataset. Dict contains all the databases "
+            "that might be selected using `data_source_for_cons_availability_estimates`",
         ),
         "cons_availability": Parameter(
             Types.STRING,
@@ -597,9 +600,7 @@ class HealthSystem(Module):
         )
 
         self._clinic_mapping = pd.read_csv(filepath)
-        self._clinic_names = self._clinic_configuration.columns.difference(
-            ["Facility_ID", "Officer_Type_Code"]
-        )
+        self._clinic_names = self._clinic_configuration.columns.difference(["Facility_ID", "Officer_Type_Code"])
         # Ensure that a valid clinic configuration has been specified
         self.validate_clinic_configuration(self._clinic_configuration)
 
@@ -649,6 +650,7 @@ class HealthSystem(Module):
 
         def read_consumables(filename):
             return pd.read_csv(path_to_resourcefiles_for_healthsystem / "consumables" / filename)
+
         self.parameters["availability_estimates"] = {
             "original": read_consumables("ResourceFile_Consumables_availability_small_original.csv"),
             "updated": read_consumables("ResourceFile_Consumables_availability_small.csv"),
@@ -794,8 +796,8 @@ class HealthSystem(Module):
 
         # Confirm availability data for consumables
         _availability_data = self.update_consumables_availability_to_represent_merging_of_levels_1b_and_2(
-                self.parameters["availability_estimates"][self.parameters["data_source_for_cons_availability_estimates"]]
-            )
+            self.parameters["availability_estimates"][self.parameters["data_source_for_cons_availability_estimates"]]
+        )
 
         # Initialise the Consumables class
         self.consumables = Consumables(
@@ -893,7 +895,7 @@ class HealthSystem(Module):
 
         # Schedule an HRH availability switch
         sim.schedule_event(
-            HealthSystemChangeParameters(self,parameters_to_change=["use_funded_or_actual_staffing"]),
+            HealthSystemChangeParameters(self, parameters_to_change=["use_funded_or_actual_staffing"]),
             Date(self.parameters["year_use_funded_or_actual_staffing_switch"], 1, 1),
         )
 
@@ -1105,9 +1107,7 @@ class HealthSystem(Module):
         'GenericClinic' is returned. Note that we assume that a treatment ID is mapped to at most one clinic, returning
         the first match.
         """
-        eligible_treatment_ids = self._clinic_mapping.loc[
-            self._clinic_mapping["Treatment"] == treatment_id, "Clinic"
-        ]
+        eligible_treatment_ids = self._clinic_mapping.loc[self._clinic_mapping["Treatment"] == treatment_id, "Clinic"]
         clinic = eligible_treatment_ids.iloc[0] if not eligible_treatment_ids.empty else "GenericClinic"
         return clinic
 
@@ -1332,7 +1332,7 @@ class HealthSystem(Module):
             ]
         )
         updated_facilities = set(
-            mfl.loc[mfl['Facility_Level'] == LABEL_FOR_MERGED_FACILITY_LEVELS_1B_AND_2, 'Facility_ID']
+            mfl.loc[mfl["Facility_Level"] == LABEL_FOR_MERGED_FACILITY_LEVELS_1B_AND_2, "Facility_ID"]
         )
         assert facilities_with_any_differences.issubset(updated_facilities)
 
@@ -1555,7 +1555,7 @@ class HealthSystem(Module):
                     logger.warning(
                         key="message",
                         data=f"Unknown officer '{officer}' requested by "
-                             f"{hsi_event.__class__.__name__} at time of scheduling."
+                        f"{hsi_event.__class__.__name__} at time of scheduling.",
                     )
 
             self._add_hsi_event_queue_item_to_hsi_event_queue(
@@ -1816,9 +1816,7 @@ class HealthSystem(Module):
 
         return appt_footprint_times
 
-    def record_hsi_event(
-        self, hsi_event, actual_appt_footprint=None, did_run=True, priority=None, clinic=None
-    ):
+    def record_hsi_event(self, hsi_event, actual_appt_footprint=None, did_run=True, priority=None, clinic=None):
         """
         Record the processing of an HSI event.
         It will also record the actual appointment footprint.
@@ -1875,6 +1873,7 @@ class HealthSystem(Module):
                 hsi_event_name=event_details.event_name,
                 appt_footprint=event_details.appt_footprint,
                 level=event_details.facility_level,
+                real_facility_id=facility_id,
             )
 
     def call_and_record_never_ran_hsi_event(self, hsi_event, priority=None, clinic=None):
@@ -1884,7 +1883,7 @@ class HealthSystem(Module):
         :param hsi_event: The HSI_Event (containing the initial expectations of footprints)
         """
         # Do nothing if person is not alive
-        if not self.sim.population.props.at[hsi_event.target, 'is_alive']:
+        if not self.sim.population.props.at[hsi_event.target, "is_alive"]:
             return
 
         # Invoke never ran function here
@@ -1932,8 +1931,8 @@ class HealthSystem(Module):
             hsi_event_name=event_details.event_name,
             appt_footprint=event_details.appt_footprint,
             level=event_details.facility_level,
+            real_facility_id=facility_id,
         )
-
 
     def log_current_capabilities_and_usage(self, clinic_name):
         """
@@ -1992,7 +1991,7 @@ class HealthSystem(Module):
         self._summary_counter.record_hs_status(
             fraction_time_used_across_all_facilities_in_this_clinic=fraction_time_used_overall,
             fraction_time_used_by_facID_and_officer_in_this_clinic=fraction_time_used_by_facID_and_officer.to_dict(),
-            clinic=clinic_name
+            clinic=clinic_name,
         )
 
     def remove_beddays_footprint(self, person_id):
@@ -2118,7 +2117,7 @@ class HealthSystem(Module):
         # Record equipment usage for the year, for each facility
         self._record_general_equipment_usage_for_year()
 
-    def do_all_required_officers_have_nonzero_capabilities(self, expected_time_requests, clinic)-> bool:
+    def do_all_required_officers_have_nonzero_capabilities(self, expected_time_requests, clinic) -> bool:
         """Check if all officers required by the appt footprint are available to perform the HSI"""
         clinic_capabilities = self.capabilities_today[clinic]
         for officer in expected_time_requests:
@@ -2134,7 +2133,6 @@ class HealthSystem(Module):
         assert self.mode_appt_constraints == 1
 
         if _list_of_individual_hsi_event_tuples:
-
             for ev_num, event in enumerate(_list_of_individual_hsi_event_tuples):
                 _priority = event.priority
                 clinic = event.clinic_eligibility
@@ -2146,9 +2144,9 @@ class HealthSystem(Module):
                 ok_to_run = True
                 if event.expected_time_requests:
                     ok_to_run = self.do_all_required_officers_have_nonzero_capabilities(
-                                    event.expected_time_requests, clinic=clinic)
+                        event.expected_time_requests, clinic=clinic
+                    )
                 if ok_to_run:
-
                     # Compute the bed days that are allocated to this HSI and provide this information to the HSI
                     if sum(event.BEDDAYS_FOOTPRINT.values()):
                         event._received_info_about_bed_days = self.bed_days.issue_bed_days_according_to_availability(
@@ -2171,7 +2169,6 @@ class HealthSystem(Module):
                         # check its formatting:
                         assert self.appt_footprint_is_valid(actual_appt_footprint)
 
-
                     else:
                         # no actual footprint is returned so take the expected initial declaration as the actual,
                         # as recorded before the HSI event run
@@ -2189,7 +2186,7 @@ class HealthSystem(Module):
                         actual_appt_footprint=actual_appt_footprint,
                         did_run=True,
                         priority=_priority,
-                        clinic=clinic
+                        clinic=clinic,
                     )
 
                 # if not ok_to_run
@@ -2212,7 +2209,7 @@ class HealthSystem(Module):
                         actual_appt_footprint=event.EXPECTED_APPT_FOOTPRINT,
                         did_run=False,
                         priority=_priority,
-                        clinic=clinic
+                        clinic=clinic,
                     )
 
         return _to_be_held_over
@@ -2324,7 +2321,9 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
 
             if self.sim.date > event.tclose:
                 # The event has expired (after tclose) having never been run. Call the 'never_ran' function
-                self.module.call_and_record_never_ran_hsi_event(hsi_event=event.hsi_event, priority=event.priority)
+                self.module.call_and_record_never_ran_hsi_event(
+                    hsi_event=event.hsi_event, priority=event.priority, clinic=event.clinic_eligibility
+                )
 
             elif not is_alive[event.hsi_event.target]:
                 # if the person who is the target is no longer alive, do nothing more,
@@ -2353,13 +2352,25 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
             if not list_of_individual_hsi_event_tuples_due_today:
                 break
 
-            # For each individual level event, check whether the equipment it has already declared is available. If it
-            # is not, then call the HSI's never_run function, and do not take it forward for running; if it is then
-            # add it to the list of events to run.
+            # For each individual level event, first check whether it is disrupted by the weather (if the
+            # WeatherDisruptions module is registered). A disrupted event is rescheduled or cancelled, and logged, by
+            # that module, so it is not taken forward here.
+            # Then check whether the equipment it has already declared is available. If it is not, then call the HSI's
+            # never_run function, and do not take it forward for running; if it is then add it to the list of events
+            # to run.
             list_of_individual_hsi_event_tuples_due_today_that_have_essential_equipment = list()
             for item in list_of_individual_hsi_event_tuples_due_today:
+                if "WeatherDisruptions" in self.sim.modules:
+                    climate_disrupted, _ = self.sim.modules["WeatherDisruptions"].check_hsi_for_disruption(
+                        hsi_event_item=item, current_date=self.sim.date
+                    )
+                    if climate_disrupted:
+                        continue
+
                 if not item.hsi_event.is_all_declared_equipment_available:
-                    self.module.call_and_record_never_ran_hsi_event(hsi_event=item.hsi_event, priority=item.priority)
+                    self.module.call_and_record_never_ran_hsi_event(
+                        hsi_event=item.hsi_event, priority=item.priority, clinic=item.clinic_eligibility
+                    )
                 else:
                     list_of_individual_hsi_event_tuples_due_today_that_have_essential_equipment.append(item)
 
@@ -2414,7 +2425,9 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
 
                 if self.sim.date > next_event_tuple.tclose:
                     # The event has expired (after tclose) having never been run. Call the 'never_ran' function
-                    self.module.call_and_record_never_ran_hsi_event(hsi_event=event, priority=next_event_tuple.priority)
+                    self.module.call_and_record_never_ran_hsi_event(
+                        hsi_event=event, priority=next_event_tuple.priority, clinic=event_clinic
+                    )
 
                 elif event.target not in alive_persons:
                     # if the person who is the target is no longer alive,
@@ -2438,6 +2451,22 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                     # Retrieve officers&facility required for HSI
                     original_call = next_event_tuple.hsi_event.expected_time_requests
                     _priority = next_event_tuple.priority
+
+                    # Check whether the event is disrupted by the weather (if the WeatherDisruptions module is
+                    # registered). A disrupted event is rescheduled or cancelled, and logged, by that module.
+                    # If the disruption is supply-side, the officers' time the event would have used is lost for
+                    # today; if demand-side, that time stays available to other events.
+                    if "WeatherDisruptions" in self.sim.modules:
+                        climate_disrupted, is_supply_side = self.sim.modules[
+                            "WeatherDisruptions"
+                        ].check_hsi_for_disruption(hsi_event_item=next_event_tuple, current_date=self.sim.date)
+                        if climate_disrupted:
+                            if is_supply_side:
+                                capabilities_monitor[event_clinic].subtract(original_call)
+                                for officer in original_call:
+                                    if capabilities_monitor[event_clinic][officer] <= 0:
+                                        capabilities_still_available.discard(officer)
+                            continue
 
                     # Check if any of the officers required have run out.
                     out_of_resources = False
@@ -2474,11 +2503,11 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                                 clinic=event_clinic,
                             )
                         else:
-                        # If rtn_from_did_not_run is False, the event is not added to the hold-over
-                        # queue and therefore it will never ran. Log this here.
+                            # If rtn_from_did_not_run is False, the event is not added to the hold-over
+                            # queue and therefore it will never ran. Log this here.
                             if event.facility_info is not None:
                                 # Fully-defined HSI Event
-                                self.sim.modules['HealthSystem'].write_to_never_ran_hsi_log(
+                                self.sim.modules["HealthSystem"].write_to_never_ran_hsi_log(
                                     event_details=event.as_namedtuple(),
                                     person_id=event.target,
                                     facility_id=event.facility_info.id,
@@ -2486,12 +2515,12 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                                     clinic=event_clinic,
                                 )
                             else:
-                                self.sim.modules['HealthSystem'].write_to_never_ran_hsi_log(
+                                self.sim.modules["HealthSystem"].write_to_never_ran_hsi_log(
                                     event_details=event.as_namedtuple(),
                                     person_id=-1,
                                     facility_id=-1,
                                     priority=_priority,
-                                    clinic=event_clinic
+                                    clinic=event_clinic,
                                 )
 
                     # Have enough capabilities left to run event
@@ -2640,24 +2669,24 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
                         clinic=next_event_tuple.clinic_eligibility,
                     )
                 else:
-                    # If rtn_from_did_not_run is False, the event is not added to the hold-over
+                    # If rtn_from_did_not_run is False, the event is not added to the hold-over
                     # queue and therefore it will never ran. Log this here.
                     if event.facility_info is not None:
                         # Fully-defined HSI Event
-                        self.sim.modules['HealthSystem'].write_to_never_ran_hsi_log(
+                        self.sim.modules["HealthSystem"].write_to_never_ran_hsi_log(
                             event_details=event.as_namedtuple(),
                             person_id=event.target,
                             facility_id=event.facility_info.id,
-                            priority=_priority,
-                            clinic=event_clinic,
+                            priority=next_event_tuple.priority,
+                            clinic=next_event_tuple.clinic_eligibility,
                         )
                     else:
-                        self.sim.modules['HealthSystem'].write_to_never_ran_hsi_log(
+                        self.sim.modules["HealthSystem"].write_to_never_ran_hsi_log(
                             event_details=event.as_namedtuple(),
                             person_id=-1,
                             facility_id=-1,
-                            priority=_priority,
-                            clinic=event_clinic
+                            priority=next_event_tuple.priority,
+                            clinic=next_event_tuple.clinic_eligibility,
                         )
 
         # add events from the list_of_events_not_due_today back into the queue
@@ -2703,7 +2732,6 @@ class HealthSystemScheduler(RegularEvent, PopulationScopeEventMixin):
         # Important: Here we assign all inpatient bed-days to the GenericClinic
         self.module.running_total_footprint = defaultdict(Counter)
         self.module.running_total_footprint["GenericClinic"] = inpatient_footprints
-        
 
         # Create hold-over list. This will hold events that cannot occur today before they are added back to the queue.
         hold_over = list()
@@ -2763,6 +2791,9 @@ class HealthSystemSummaryCounter:
         self._appts = defaultdict(int)  # Running record of the Appointments of `HSI_Event`s that have run
         self._appts_by_level = {_level: defaultdict(int) for _level in ("0", "1a", "1b", "2", "3", "4")}
         # <--Same as `self._appts` but also split by facility_level
+        self._hsi_by_real_facility = defaultdict(int)
+        # <--Number of `HSI_Event`s that have run, by the Facility_ID of the HealthSystem facility (Master
+        #    Facilities List) at which they took place
 
         # Log HSI_Events that have a non-blank appointment footprint
         self._no_blank_appt_treatment_ids = defaultdict(int)  # As above, but for `HSI_Event`s with non-blank footprint
@@ -2773,17 +2804,29 @@ class HealthSystemSummaryCounter:
         self._never_ran_treatment_ids = defaultdict(int)  # As above, but for `HSI_Event`s that never ran
         self._never_ran_appts = defaultdict(int)  # As above, but for `HSI_Event`s that have never ran
         self._never_ran_appts_by_level = {_level: defaultdict(int) for _level in ("0", "1a", "1b", "2", "3", "4")}
+        self._never_ran_by_real_facility = defaultdict(
+            int
+        )  # As `_hsi_by_real_facility`, for `HSI_Event`s that never ran
 
-        self._frac_time_used_overall = defaultdict(list) # Running record of the usage of the healthcare system
+        self._frac_time_used_overall = defaultdict(list)  # Running record of the usage of the healthcare system
         self._sum_of_daily_frac_time_used_by_facID_and_officer = defaultdict(Counter)
 
     def record_hsi_event(
-        self, treatment_id: str, hsi_event_name: str, appt_footprint: Counter, level: str
+        self,
+        treatment_id: str,
+        hsi_event_name: str,
+        appt_footprint: Counter,
+        level: str,
+        real_facility_id: Optional[int] = None,
     ) -> None:
         """Add information about an `HSI_Event` to the running summaries."""
 
         # Count the treatment_id:
         self._treatment_ids[treatment_id] += 1
+
+        # Count by facility (-99 is the placeholder used when there is no facility)
+        if real_facility_id is not None and real_facility_id != -99:
+            self._hsi_by_real_facility[real_facility_id] += 1
 
         # Count each type of appointment:
         for appt_type, number in appt_footprint:
@@ -2798,12 +2841,21 @@ class HealthSystemSummaryCounter:
                 self._no_blank_appt_by_level[level][appt_type] += number
 
     def record_never_ran_hsi_event(
-        self, treatment_id: str, hsi_event_name: str, appt_footprint: Counter, level: str
+        self,
+        treatment_id: str,
+        hsi_event_name: str,
+        appt_footprint: Counter,
+        level: str,
+        real_facility_id: Optional[int] = None,
     ) -> None:
         """Add information about a never-ran `HSI_Event` to the running summaries."""
 
         # Count the treatment_id:
         self._never_ran_treatment_ids[treatment_id] += 1
+
+        # Count by facility (-99 is the placeholder used when there is no facility)
+        if real_facility_id is not None and real_facility_id != -99:
+            self._never_ran_by_real_facility[real_facility_id] += 1
 
         # Count each type of appointment:
         for appt_type, number in appt_footprint:
@@ -2814,7 +2866,7 @@ class HealthSystemSummaryCounter:
         self,
         fraction_time_used_across_all_facilities_in_this_clinic: float,
         fraction_time_used_by_facID_and_officer_in_this_clinic: Dict[str, float],
-        clinic: str
+        clinic: str,
     ) -> None:
         """Record a current status metric of the HealthSystem."""
         # The fraction of all healthcare worker time that is used:
@@ -2835,6 +2887,7 @@ class HealthSystemSummaryCounter:
                 "Number_By_Appt_Type_Code": self._appts,
                 "Number_By_Appt_Type_Code_And_Level": self._appts_by_level,
                 "squeeze_factor": {t_id: 0.0 for t_id, v in self._treatment_ids.items()},
+                "Number_By_RealFacility_ID": dict(self._hsi_by_real_facility),
             },
         )
         logger_summary.info(
@@ -2856,6 +2909,7 @@ class HealthSystemSummaryCounter:
                 "TREATMENT_ID": self._never_ran_treatment_ids,
                 "Number_By_Appt_Type_Code": self._never_ran_appts,
                 "Number_By_Appt_Type_Code_And_Level": self._never_ran_appts_by_level,
+                "Number_By_RealFacility_ID": dict(self._never_ran_by_real_facility),
             },
         )
 
@@ -2876,18 +2930,17 @@ class HealthSystemSummaryCounter:
 
         for clinic in self._frac_time_used_overall.keys():
             logger_summary.info(
-               key="Capacity_By_FacID_and_Officer",
+                key="Capacity_By_FacID_and_Officer",
                 description="The fraction of healthcare worker time that is used each day, averaged over this "
                 "calendar year, for each officer type at each facility.",
-                data=flatten_multi_index_series_into_dict_for_logging(self.frac_time_used_by_facID_and_officer(clinic))#,
+                data=flatten_multi_index_series_into_dict_for_logging(self.frac_time_used_by_facID_and_officer(clinic)),
             )
-
 
         self._reset_internal_stores()
 
     def frac_time_used_by_facID_and_officer(
         self,
-        clinic:str,
+        clinic: str,
         facID_and_officer: Optional[str] = None,
     ) -> Union[float, pd.Series]:
         """Average fraction of time used by officer type and level since last reset.
@@ -2912,8 +2965,9 @@ class HealthSystemSummaryCounter:
                 ##if (_facID_and_officer == facID_and_officer or _facID_and_officer is None)
             }
             return pd.Series(
-                index=pd.MultiIndex.from_tuples([(clinic, key) for key in mean_frac_time_used.keys()],
-                                                names=["clinic", "facID_and_officer"]),
+                index=pd.MultiIndex.from_tuples(
+                    [(clinic, key) for key in mean_frac_time_used.keys()], names=["clinic", "facID_and_officer"]
+                ),
                 data=mean_frac_time_used.values(),
             ).sort_index()
 
@@ -3071,10 +3125,9 @@ class HealthSystemChangeMode(RegularEvent, PopulationScopeEventMixin):
 
         # If we've changed from mode 1 to mode 2, update the priority for every HSI event in the queue
         if preswitch_mode == 1 and health_system.mode_appt_constraints == 2:
-        
             # Switch ignore_priority back to False
             health_system.ignore_priority = False
-        
+
             # A place to store events with updated priority
             updated_events: List[HSIEventQueueItem | None] = [None] * len(health_system.HSI_EVENT_QUEUE)
             offset = 0

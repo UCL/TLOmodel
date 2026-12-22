@@ -34,6 +34,7 @@ dependencies = [
     "azure-storage-file-share",
     # For saving and loading simulation state
     "dill",
+    "geopandas" # for facility assignment
 ]
 description = "Thanzi la Onse Epidemiology Model"
 dynamic = ["version"]
