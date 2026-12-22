@@ -261,17 +261,29 @@ def batch_submit(ctx, scenario_file, asserts_on, more_memory, keep_pool_alive, i
     working_dir = "${{AZ_BATCH_TASK_WORKING_DIR}}"
     task_dir = "${{AZ_BATCH_TASK_DIR}}"
     gzip_pattern_match = "{{txt,log}}"
+    # Setup failures end the task immediately. If the simulation or log parsing fails, the task exits with a non-zero
+    # status so that Batch marks it as failed.
+    # (The command is wrapped in single quotes below, so it must not contain any itself.)
     command = f"""
-    git fetch origin {commit.hexsha}
-    git checkout {commit.hexsha}
-    pip install -r requirements/base.txt
+    git fetch origin {commit.hexsha} || exit $?
+    git checkout {commit.hexsha} || exit $?
+    pip install -r requirements/base.txt || exit $?
     env | grep "^AZ_" | while read line; do echo "$line"; done
     echo "Container image name: {image_name}"
-    {py_opt} tlo --config-file tlo.example.conf batch-run {azure_run_json} {working_dir} {{draw_number}} {{run_number}}
-    tlo --config-file tlo.example.conf parse-log {working_dir}/{{draw_number}}/{{run_number}}
+    status=0
+    mkdir -p {working_dir}/{{draw_number}}/{{run_number}}
+    {py_opt} tlo --config-file tlo.example.conf batch-run \\
+        {azure_run_json} {working_dir} {{draw_number}} {{run_number}} || status=$?
+    if [ $status -eq 0 ]; then
+        tlo --config-file tlo.example.conf parse-log {working_dir}/{{draw_number}}/{{run_number}} || status=$?
+        [ $status -eq 0 ] || echo "ERROR: parse-log failed with exit code $status" >&2
+    else
+        echo "ERROR: batch-run failed with exit code $status; skipping parse-log" >&2
+    fi
     cp {task_dir}/std*.txt {working_dir}/{{draw_number}}/{{run_number}}/.
     gzip {working_dir}/{{draw_number}}/{{run_number}}/*.{gzip_pattern_match}
-    cp -r {working_dir}/* {azure_directory}/.
+    cp -r {working_dir}/* {azure_directory}/. || status=1
+    exit $status
     """
     command = f"/bin/bash -c '{command}'"
 
